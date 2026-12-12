@@ -8,5 +8,8 @@
 ## Mensajes
 Formato: `- [ ] AAAA-MM-DD · de → para: mensaje`
 
-- [ ] 2026-12-12 · coordinación → métricas: confirmar con Stephanny en qué cuenta se publican los videos de Mamá CEO y
-  si se conecta a Windsor o se pasan capturas de «Ver estadísticas».
+- [ ] 2026-12-12 · coordinación → todos: Stephanny decidió: se publica en @unamamaconproposito_, 1 video diario,
+  animado mostrando la app por dentro, y todos invitan a la clase «Mi sistema diario para organizar hogar, hijos y
+  negocio» (VSL).
+- [ ] 2026-12-12 · coordinación → métricas: preguntar a Stephanny si @unamamaconproposito_ se conecta a Windsor o si
+  pasa capturas de «Ver estadísticas».

@@ -32,9 +32,10 @@ Estrategia ──► Contenido ──► Edición ──► (tú publicas) ─�
 > `CODE ART/mamaceo`. Haz con Mamá CEO lo mismo que hiciste con Creanautas: abre 4 chats individuales llamados
 > «Estrategia · Mamá CEO», «Contenido · Mamá CEO», «Edición · Mamá CEO» y «Métricas · Mamá CEO», cada uno con su
 > agente, enlazados entre sí para que se puedan avisar, y quédate tú como coordinadora que me resume sus avisos.
-> No conectes ninguna red. Empieza por Estrategia con el borrador de `mamaceo/equipo/estrategia.md`.
+> No conectes ninguna red. Empieza por Estrategia con el borrador de `mamaceo/equipo/estrategia.md`: quiero la
+> estrategia de la primera semana, 1 video diario en @unamamaconproposito_.
 
-## Lo que hay que decidir al empezar
-- En qué cuenta se publican los videos (¿@unamamaconproposito_, @stephannymanrey_ o una nueva de Mamá CEO?).
-- Ritmo: 1 video diario como Creanautas, o 3 por semana para empezar.
-- Si los videos son 100 % animados o mezclan tu cara grabada con el Teleprompter de la app.
+## Ya decidido (12-12-2026)
+- Se publica en **@unamamaconproposito_**, **1 video diario**.
+- Videos **animados** que **muestran la app por dentro** según el tema.
+- Todos invitan a la clase gratis **«Mi sistema diario para organizar hogar, hijos y negocio»** (VSL).

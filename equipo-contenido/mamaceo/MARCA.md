@@ -43,11 +43,20 @@ cotizaciones en PDF con logo, generador de Business Plan, equipo de trabajo.
 Anual: 2 meses gratis. Garantía de 7 días, cancela cuando quieras.
 
 ## Llamados a la acción disponibles
-- **Clase gratis** en `mamaceoapp.co/clase` (la puerta de entrada; equivale a la guía gratis de Creanautas).
+- **El llamado principal de todos los videos:** la clase gratis **«Mi sistema diario para organizar hogar, hijos y
+  negocio»**, un VSL en `mamaceoapp.co/clase`, con el link en el perfil de @unamamaconproposito_. Es la puerta de
+  entrada al hub (equivale a la guía gratis de Creanautas).
 - **Asesoría de configuración** en `mamaceoapp.co/consultoria`.
 - **Blog** en `mamaceoapp.co/blog` (5 artículos: organizar casa y negocio en una app, cuánto cobrar, seguimiento de
   clientas, contenido sin pasar horas editando, plan de negocio en un día).
 - Link en el perfil de la cuenta donde se publique.
+
+## Dónde y cómo se publica (decidido por Stephanny el 12-12-2026)
+- Cuenta: **Instagram @unamamaconproposito_**.
+- Ritmo: **1 video diario**, como Creanautas.
+- Formato: **animado en CODE ART**, mostrando **la app por dentro** según el tema de cada video (pantallas con datos
+  de ejemplo).
+- Cierre: invitar a ver la clase «Mi sistema diario para organizar hogar, hijos y negocio».
 
 ## Voz
 Como Stephanny le habla a otra mamá: cercana, realista, directa, con fe pero sin sermón. Sin culpa, sin «tienes que»,

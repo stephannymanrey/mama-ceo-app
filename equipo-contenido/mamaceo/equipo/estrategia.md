@@ -14,9 +14,10 @@ En Creanautas, el video que mejor funcionó tenía:
 El video que casi no se repartió tenía un tema más de nicho. Con tan pocos videos, nada de esto es firme.
 
 ## Objetivo y cómo se mide
-- **Objetivo:** que mamás emprendedoras nuevas lleguen a la cuenta y entren a la clase gratis de Mamá CEO.
-- **Se mide:** personas alcanzadas, compartidos, guardados, visitas al perfil y seguidores ganados por cada 1.000
-  personas que vean el video. Más adelante: registros a la clase gratis.
+- **Objetivo:** que mamás emprendedoras nuevas lleguen a @unamamaconproposito_ y vean la clase gratis «Mi sistema
+  diario para organizar hogar, hijos y negocio» (VSL).
+- **Se mide:** personas alcanzadas, compartidos, guardados, visitas al perfil, clics al link y seguidores ganados por
+  cada 1.000 personas que vean el video. Más adelante: registros a la clase (leads del VSL).
 
 ## Pilares
 1. **Casa organizada** (atrae): la carga mental, el mercado, las citas, el «no me alcanza el día».
@@ -24,11 +25,14 @@ El video que casi no se repartió tenía un tema más de nicho. Con tan pocos vi
 3. **Contenido sin pasar horas** (enseña y vende): grabar y editar rápido, con Studio, Teleprompter y ReelCut.
 4. **Mamá con propósito** (conecta): fe, llamado y estar presente sin culpa.
 
-Mezcla sugerida por semana: 4 que atraen, 2 que enseñan, 1 que vende (muestra la app con datos de ejemplo).
+Mezcla sugerida por semana: 4 que atraen, 2 que enseñan, 1 que vende. **Todos los videos son animados y muestran la
+app por dentro** (la pantalla que resuelve el dolor del tema), con datos de ejemplo.
 
 ## Llamado a la acción (lo que se prueba)
 - Siempre: «Mándaselo a una mamá que…».
-- Días alternos: «La clase gratis está en el link de mi perfil» o una pregunta para comentar con dos opciones.
+- Siempre: invitar a la clase gratis «Mi sistema diario para organizar hogar, hijos y negocio», en el link del perfil.
+- Lo que se prueba entre días: cómo se invita a la clase (por ejemplo, «te muestro mi sistema completo en la clase»
+  contra «la clase gratis está en mi perfil»), o sumar una pregunta para comentar.
 - Se cambia una sola cosa a la vez, para saber qué funcionó.
 
 ## Banco de temas para la primera semana (para que estrategia elija y ajuste)
@@ -44,7 +48,8 @@ Mezcla sugerida por semana: 4 que atraen, 2 que enseñan, 1 que vende (muestra l
 
 Temporada: diciembre y enero (vacaciones, Navidad, metas de año nuevo) se pueden usar como gancho.
 
-## Pendiente de decidir con Stephanny
-- En qué cuenta se publica (¿@unamamaconproposito_, @stephannymanrey_ o una cuenta nueva de Mamá CEO?).
-- Ritmo: ¿1 video diario como en Creanautas, o 3 por semana para empezar?
-- Si los videos son 100 % animados en CODE ART o mezclan su cara grabada con Teleprompter.
+## Decidido por Stephanny (12-12-2026)
+- Se publica en **@unamamaconproposito_**.
+- **1 video diario**, como en Creanautas. Hora de partida: 4:30 p. m. (prueba).
+- Videos **animados** en CODE ART que **muestran la app por dentro** según el tema.
+- Todos invitan a la clase gratis **«Mi sistema diario para organizar hogar, hijos y negocio»** (VSL).
