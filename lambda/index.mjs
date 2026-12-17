@@ -960,6 +960,86 @@ Si no hay ningún pendiente identificable, responde: []`;
   return respond(200, { items: clean }, event);
 }
 
+// ─── Handler: Dictado de ingresos/gastos del hogar ────────────────────────
+// La usuaria dicta "me pagaron 350 mil de Andrea, gasté 12 mil en café…" y
+// Abi separa cada movimiento, lo clasifica y marca los gastos hormiga. Igual
+// que organizeWeek: nunca escribe nada, solo devuelve la lista para que ella
+// la revise en VoiceMoneyModal. Disponible en todos los planes.
+const FIN_CATS = ["hogar", "mercado", "familia", "transporte", "salud", "personal", "entretenimiento", "educacion", "ahorro"];
+const ANT_KINDS = ["cafe", "domicilios", "transporte", "suscripciones", "compras", "comisiones", "otros"];
+async function handleParseFinance(body, event, userId) {
+  if (!ANTHROPIC_KEY) return respond(500, { error: "API key no configurada" }, event);
+  const context = body.context || {};
+  const text = String(context.text || "").trim();
+  if (!text) return respond(400, { error: "Falta texto" }, event);
+  if (text.length > 2000) return respond(400, { error: "Texto demasiado largo" }, event);
+
+  if (!(await checkAndIncrDailyLimit(`parseFinance#${userId}`, 60))) {
+    return respond(429, { error: "limite_diario", message: "Llegaste al límite de hoy. Intenta mañana." }, event);
+  }
+  const todayISO = /^\d{4}-\d{2}-\d{2}$/.test(context.today || "") ? context.today : new Date().toISOString().slice(0, 10);
+
+  const prompt = `Eres Abi, el asistente de finanzas del hogar de Mamá CEO App. Una mamá te dicta (por voz, así que puede haber errores de transcripción) los ingresos y gastos de su hogar. Separa cada movimiento de dinero y clasifícalo.
+
+Hoy es ${todayISO}. Moneda: pesos (interpreta "mil" = 1.000, "lucas" = 1.000, "palos"/"millón" = 1.000.000).
+
+Texto:
+"""
+${text}
+"""
+
+Para cada movimiento:
+- type: "income" (le pagaron, recibió, cobró, vendió) o "expense" (gastó, pagó, compró)
+- amount: número entero positivo, sin símbolos ni separadores
+- description: corta y clara (máx 8 palabras), ej. "Pago clienta Andrea", "Café", "Rappi"
+- date: "YYYY-MM-DD" si dijo un día ("ayer", "el lunes"), si no ${todayISO}
+- catKey (solo gastos, si no null): uno de ${CATS}
+- isAnt (solo gastos): true si es un gasto hormiga — pequeño, frecuente, no planeado, que se suma sin darse cuenta. Arriendo, mercado grande, colegio o cuotas de deuda NO son hormiga.
+- antKind: si isAnt es true, uno de ${ANTS}; si no, null
+
+Responde SOLO un JSON array, sin texto adicional ni markdown: [{"type":"...","amount":0,"description":"...","date":"...","catKey":"..."|null,"isAnt":false,"antKind":null}]
+Si no hay ningún monto identificable, responde: []`;
+
+  let rawText;
+  try {
+    rawText = await callClaude(prompt, 1000, "[", "parseFinance");
+  } catch (err) {
+    console.error("[parseFinance] error:", err.message);
+    return respond(502, { error: "Error al interpretar. Intenta de nuevo." }, event);
+  }
+  let items;
+  try {
+    const start = rawText.indexOf("[");
+    const end = rawText.lastIndexOf("]");
+    if (start === -1 || end === -1) throw new Error("Sin JSON");
+    items = JSON.parse(rawText.slice(start, end + 1));
+  } catch (err) {
+    console.error("[parseFinance] JSON parse error:", err.message, rawText?.slice(0, 300));
+    return respond(502, { error: "Respuesta no válida. Intenta de nuevo." }, event);
+  }
+  if (!Array.isArray(items)) return respond(502, { error: "Respuesta no válida." }, event);
+
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const clean = items
+    .filter((it) => it && typeof it === "object" && ["income", "expense"].includes(it.type)
+      && Number.isFinite(Number(it.amount)) && Number(it.amount) > 0 && Number(it.amount) < 1_000_000_000)
+    .slice(0, 30)
+    .map((it) => {
+      const isExpense = it.type === "expense";
+      const isAnt = isExpense && it.isAnt === true;
+      return {
+        type: it.type,
+        amount: Math.round(Number(it.amount)),
+        description: String(it.description || "").trim().slice(0, 120),
+        date: DATE_RE.test(it.date || "") ? it.date : todayISO,
+        catKey: isExpense && FIN_CATS.includes(it.catKey) ? it.catKey : null,
+        isAnt,
+        antKind: isAnt ? (ANT_KINDS.includes(it.antKind) ? it.antKind : "otros") : null,
+      };
+    });
+  return respond(200, { items: clean }, event);
+}
+
 // ─── Handler: Extraer fragmentos virales para Reels ───────────────────────
 // Ruta autenticada (ver dispatch en handler): cuenta contra el límite mensual
 // de generaciones de IA del plan real de la usuaria, igual que guion/hooks/ideas.
@@ -1155,6 +1235,9 @@ export const handler = async (event) => {
   // nunca pasa por el candado de Studio ni cuenta contra ese cupo.
   if (body.type === "organizeWeek") {
     return handleOrganizeWeek(body, event, userId);
+  }
+  if (body.type === "parseFinance") {
+    return handleParseFinance(body, event, userId);
   }
 
   const { type, context } = body;

@@ -14,6 +14,13 @@ import WeeklyDump from "./WeeklyDump";
 import SilenceCutter from "./SilenceCutter";
 import InvoicingTool from "./tools/invoicing/InvoicingTool";
 import PendingMovementsPanel from "./tools/movements-sync/PendingMovementsPanel";
+import { isMovementsSyncConfigured } from "./tools/movements-sync/api";
+import BudgetFundingCard from "./tools/home-finance/BudgetFundingCard";
+import AntExpensesCard from "./tools/home-finance/AntExpensesCard";
+import DebtsCard from "./tools/home-finance/DebtsCard";
+import VoiceMoneyModal from "./tools/home-finance/VoiceMoneyModal";
+import { monthOf, prevMonthKey, guessAntKind, guessCatKey, ANT_KIND_KEYS, ANT_KINDS } from "./tools/home-finance/financeHelpers";
+import "./tools/home-finance/HomeFinance.css";
 import Legal from "./Legal";
 import "./App.css";
 
@@ -942,6 +949,7 @@ export default function App() {
     return BUDGET_CATS_DEFAULT.map(def => { const f = saved.find(s => s.key === def.key); return f ? { ...def, budget: f.budget } : def; });
   });
   const [quickExpModal, setQuickExpModal] = useState(false);
+  const [voiceMoneyOpen, setVoiceMoneyOpen] = useState(false);
   const [quickExpForm, setQuickExpForm] = useState({ catKey: "mercado", description: "", amount: "" });
   const [editBudgetCat, setEditBudgetCat] = useState(null);
   const [editBudgetAmt, setEditBudgetAmt] = useState("");
@@ -2468,12 +2476,13 @@ export default function App() {
     // de verdad, así que ese sí conserva su catKey.
     const isUnlinkedNewDebt = homeBudgetForm.type === "Deuda" && !homeBudgetForm.linkedDebtId;
     const catKeyToSave = !["Ingreso","Ahorro"].includes(homeBudgetForm.type) && !isUnlinkedNewDebt ? (homeBudgetForm.catKey || "hogar") : null;
-    setHomeBudget((current) => [{ id: Date.now(), type: homeBudgetForm.type, description: homeBudgetForm.description.trim(), amount, dueDate, createdAt: timestampFromInputDate(dueDate), linkedDebtId: homeBudgetForm.linkedDebtId || null, catKey: catKeyToSave }, ...current]);
+    const antKind = homeBudgetForm.type === "Gasto hormiga" ? (homeBudgetForm.antKind || guessAntKind(homeBudgetForm.description) || "otros") : null;
+    setHomeBudget((current) => [{ id: Date.now(), type: homeBudgetForm.type, description: homeBudgetForm.description.trim(), amount, dueDate, createdAt: timestampFromInputDate(dueDate), linkedDebtId: homeBudgetForm.linkedDebtId || null, catKey: catKeyToSave, antKind }, ...current]);
     // Sincronizar abono con deuda vinculada
     if (homeBudgetForm.linkedDebtId) {
       setHomeDebts(prev => prev.map(d => d.id === Number(homeBudgetForm.linkedDebtId) ? { ...d, paid: Math.min(d.total, d.paid + amount) } : d));
     }
-    setHomeBudgetForm({ type: "Gasto variable", description: "", amount: "", dueDate: getTodayInputValue(), linkedDebtId: "", catKey: "hogar" });
+    setHomeBudgetForm({ type: "Gasto variable", description: "", amount: "", dueDate: getTodayInputValue(), linkedDebtId: "", catKey: "hogar", antKind: "" });
     setShowBudgetModal(false);
   };
   // ── Confirmar un movimiento detectado por correo (ver src/tools/movements-sync) ──
@@ -2481,13 +2490,39 @@ export default function App() {
   // y solo se llama cuando la usuaria lo confirma a mano en la bandeja de revisión.
   const confirmPendingToHome = (item) => {
     const dueDate = item.date || getTodayInputValue();
-    const type = item.type === "income" ? "Ingreso" : "Gasto hormiga";
+    const description = item.description || "Movimiento detectado por correo";
+    const isIncome = item.type === "income";
+    // La IA del correo sugiere categoría y si es gasto hormiga; si es un
+    // pendiente viejo (antes de esa clasificación) se infiere por palabras clave.
+    const antKind = isIncome ? null
+      : ANT_KIND_KEYS.includes(item.antKind) ? item.antKind
+      : item.isAnt === false ? null : (item.isAnt ? "otros" : guessAntKind(description));
+    const catKey = isIncome ? null : (BUDGET_CATS_DEFAULT.some(c => c.key === item.category) ? item.category : guessCatKey(description));
     setHomeBudget((current) => [{
-      id: Date.now(), type, description: item.description || "Movimiento detectado por correo",
+      id: Date.now(), type: isIncome ? "Ingreso" : antKind ? "Gasto hormiga" : "Gasto variable", description,
       amount: Number(item.amount) || 0, dueDate, createdAt: timestampFromInputDate(dueDate),
-      linkedDebtId: null, catKey: type === "Ingreso" ? null : "hogar",
+      linkedDebtId: null, catKey, antKind, source: "correo",
     }, ...current]);
     return true;
+  };
+  // Movimientos dictados a Abi, ya revisados por la usuaria en VoiceMoneyModal.
+  const confirmVoiceMoneyItems = (items) => {
+    const base = Date.now();
+    const rows = items.map((it, i) => {
+      const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(it.date || "") ? it.date : getTodayInputValue();
+      const isIncome = it.type === "income";
+      return {
+        id: base + i, type: isIncome ? "Ingreso" : it.antKind ? "Gasto hormiga" : "Gasto variable",
+        description: (it.description || (isIncome ? "Ingreso" : "Gasto")).trim(), amount: Number(it.amount) || 0,
+        dueDate, createdAt: timestampFromInputDate(dueDate), linkedDebtId: null,
+        catKey: isIncome ? null : (it.catKey || "hogar"), antKind: isIncome ? null : (it.antKind || null), source: "voz",
+      };
+    });
+    setHomeBudget((current) => [...rows, ...current]);
+  };
+  const deleteHomeBudgetItem = (item) => {
+    if (!window.confirm(`¿Eliminar "${item.description}" (${money.format(item.amount)})?`)) return;
+    setHomeBudget((current) => current.filter((x) => x.id !== item.id));
   };
   const confirmPendingToBusiness = (item) => {
     if (movements.length >= currentLimits.movements) {
@@ -4344,7 +4379,13 @@ export default function App() {
           const total = Number(debtForm.total);
           const paid  = Math.min(Number(debtForm.paid)||0, total);
           if (!debtForm.name.trim() || !total) return;
-          const entry = { id: debtModal.item?.id || Date.now(), name: debtForm.name.trim(), total, paid };
+          const entry = { ...(debtModal.item || {}), id: debtModal.item?.id || Date.now(), name: debtForm.name.trim(), total, paid };
+          if (isHome) {
+            const payDay = Math.round(Number(debtForm.payDay) || 0);
+            entry.monthlyPayment = Number(debtForm.monthlyPayment) || 0;
+            entry.rate = Math.max(0, Number(debtForm.rate) || 0);
+            entry.payDay = payDay >= 1 && payDay <= 31 ? payDay : null;
+          }
           if (isHome) setHomeDebts(prev => isEdit ? prev.map(x => x.id===entry.id?entry:x) : [entry,...prev]);
           else        setBizDebts(prev  => isEdit ? prev.map(x => x.id===entry.id?entry:x) : [entry,...prev]);
           setModalSaving("debt");
@@ -4374,6 +4415,22 @@ export default function App() {
                       <MoneyAmountInput placeholder="$ 0" value={debtForm.paid} onChange={v=>setDebtForm(c=>({...c,paid:v}))}/>
                     </div>
                   </div>
+                  {isHome&&(
+                    <fieldset className="debt-extra">
+                      <legend>Opcional · para saber cuándo quedas libre</legend>
+                      <div className="debt-extra-grid">
+                        <label>Cuota mensual
+                          <MoneyAmountInput placeholder="$ 0" value={debtForm.monthlyPayment??""} onChange={v=>setDebtForm(c=>({...c,monthlyPayment:v}))}/>
+                        </label>
+                        <label>Interés % mensual
+                          <input type="text" inputMode="decimal" placeholder="Ej: 2.1" value={debtForm.rate??""} onChange={e=>setDebtForm(c=>({...c,rate:e.target.value.replace(/[^0-9.]/g,"")}))}/>
+                        </label>
+                        <label>Día de pago
+                          <input type="number" inputMode="numeric" min="1" max="31" placeholder="Ej: 15" value={debtForm.payDay??""} onChange={e=>setDebtForm(c=>({...c,payDay:e.target.value}))}/>
+                        </label>
+                      </div>
+                    </fieldset>
+                  )}
                   <button type="submit" className={modalSaving==="debt"?"btn-success":""} style={{padding:"14px",background:"#EFA576",color:"#fff",border:"none",borderRadius:"12px",cursor:"pointer",fontFamily:"inherit",fontSize:"15px",fontWeight:700,marginTop:"2px"}}>{modalSaving==="debt"?"✓ Guardado":"Guardar deuda"}</button>
                 </form>
               </div>
@@ -6937,6 +6994,10 @@ export default function App() {
               && (i.dueDate ? i.dueDate.slice(0,7) : new Date(i.createdAt||Date.now()).toISOString().slice(0,7)) === thisMonthKey)
             .reduce((s,i)=>s+i.amount, 0);
           const disponible = realIncome - totalSpentCats - untaggedSpent;
+          const monthIncomes = homeBudget.filter(i => i.type === "Ingreso" && monthOf(i) === thisMonthKey);
+          const monthAnts = homeBudget.filter(i => i.type === "Gasto hormiga" && monthOf(i) === thisMonthKey);
+          const lastMonthKey = prevMonthKey(thisMonthKey);
+          const prevMonthAntTotal = homeBudget.filter(i => i.type === "Gasto hormiga" && monthOf(i) === lastMonthKey).reduce((s,i)=>s+i.amount,0);
           const healthPct = totalBudgeted>0?Math.min(100,Math.round((totalSpentCats/totalBudgeted)*100)):0;
           const healthColor = healthPct>=100?"#DC2626":healthPct>=80?"#D97706":"#1D9E75";
           const payRows = homePayments.map(p=>({...p,isPaid:p.lastPaidMonth===thisMonthKey,daysLeft:p.dayOfMonth-_currentDay}))
@@ -6974,49 +7035,51 @@ export default function App() {
           return (
           <div key="tab-3" className="tab-content-anim" style={{display:"flex",flexDirection:"column",gap:"14px"}}>
 
-            {/* "Movimientos por correo" oculto hasta desplegar su backend
-                (SES + Lambda) — ver lambda/MOVEMENTS-SYNC-DEPLOY.md. Sin eso
-                el panel solo muestra "Failed to fetch" a la usuaria. */}
+            {/* Bandeja de movimientos por correo: solo aparece cuando su backend
+                (SES + Lambda) está desplegado — ver lambda/MOVEMENTS-SYNC-DEPLOY.md. */}
+            {isMovementsSyncConfigured&&(
+              <PendingMovementsPanel money={money} currency={currency} budgetCats={budgetCats}
+                onConfirmToHome={confirmPendingToHome} onConfirmToBusiness={confirmPendingToBusiness}/>
+            )}
 
             {/* ── RESUMEN ── */}
-            <div className="card" style={{padding:"18px 20px"}}>
-              <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:"14px"}}>
+            <section className="card hf-card" aria-labelledby="hf-month-title">
+              <header className="hf-card-head">
                 <div>
-                  <h3 style={{margin:"0 0 2px",fontSize:"15px",fontWeight:800}}>Mi mes · {MONTHS_ES[new Date().getMonth()]}</h3>
-                  <p style={{margin:0,fontSize:"12px",color:"var(--muted)"}}>Finanzas personales del hogar</p>
+                  <h3 id="hf-month-title" className="hf-card-title">Mi mes · {MONTHS_ES[new Date().getMonth()]}</h3>
+                  <p className="hf-card-sub">Finanzas personales del hogar</p>
                 </div>
-                <button type="button" onClick={()=>{setHomeBudgetForm(c=>({...c,type:"Ingreso"}));setShowBudgetModal(true);}}
-                  style={{background:"#1D9E75",color:"#fff",border:"none",borderRadius:"8px",padding:"7px 12px",fontSize:"12px",fontWeight:700,cursor:"pointer",flexShrink:0}}>
-                  + Ingreso
-                </button>
-              </div>
+              </header>
               <div className="pf-kpi-row">
                 <div className="pf-kpi">
-                  <span className="pf-kpi-label" style={{color:"#1D9E75"}}>↑ Ingresos</span>
-                  <span className="pf-kpi-val" style={{color:"#1D9E75"}}>{money.format(realIncome)}</span>
+                  <span className="pf-kpi-label hf-text-good">↑ Ingresos</span>
+                  <span className="pf-kpi-val hf-text-good">{money.format(realIncome)}</span>
                   {homeIncomeGoal>0&&<span className="pf-kpi-sub">meta {money.format(homeIncomeGoal)}</span>}
                 </div>
                 <div className="pf-kpi">
-                  <span className="pf-kpi-label" style={{color:"#EFA576"}}>↓ Gastado</span>
-                  <span className="pf-kpi-val" style={{color:"#EFA576"}}>{money.format(totalSpentCats)}</span>
+                  <span className="pf-kpi-label pf-kpi-label--spent">↓ Gastado</span>
+                  <span className="pf-kpi-val pf-kpi-val--spent">{money.format(totalSpentCats + untaggedSpent)}</span>
                   {totalBudgeted>0&&<span className="pf-kpi-sub">de {money.format(totalBudgeted)}</span>}
                 </div>
                 <div className="pf-kpi">
-                  <span className="pf-kpi-label" style={{color:disponible>=0?"var(--ink)":"#DC2626"}}>Disponible</span>
-                  <span className="pf-kpi-val" style={{color:disponible>=0?"var(--ink)":"#DC2626"}}>{disponible<0&&"−"}{money.format(Math.abs(disponible))}</span>
+                  <span className={`pf-kpi-label${disponible<0?" hf-text-bad":""}`}>Disponible</span>
+                  <span className={`pf-kpi-val${disponible<0?" hf-text-bad":""}`}>{disponible<0&&"−"}{money.format(Math.abs(disponible))}</span>
                 </div>
               </div>
               {totalBudgeted>0&&(
-                <div style={{marginTop:"14px"}}>
-                  <div style={{display:"flex",justifyContent:"space-between",fontSize:"11px",marginBottom:"5px"}}>
-                    <span style={{color:"var(--muted)"}}>Presupuesto del mes usado</span>
-                    <span style={{fontWeight:700,color:healthColor}}>{healthPct}%</span>
+                <div className="hf-month-health">
+                  <div className="hf-month-health-head">
+                    <span>Presupuesto del mes usado</span>
+                    <span style={{color:healthColor}}>{healthPct}%</span>
                   </div>
-                  <div style={{height:"7px",background:"rgba(0,0,0,0.07)",borderRadius:"4px",overflow:"hidden"}}>
-                    <div style={{height:"100%",width:`${healthPct}%`,background:healthColor,borderRadius:"4px",transition:"width 0.5s"}}/>
-                  </div>
+                  <div className="hf-bar"><div className="hf-bar-fill" style={{width:`${healthPct}%`,background:healthColor}}/></div>
                 </div>
               )}
+              <div className="hf-summary-actions">
+                <button type="button" className="hf-btn hf-btn--voice" onClick={()=>setVoiceMoneyOpen(true)}>🎙️ Dictar a Abi</button>
+                <button type="button" className="hf-btn hf-btn--green" onClick={()=>{setHomeBudgetForm(c=>({...c,type:"Ingreso",linkedDebtId:""}));setShowBudgetModal(true);}}>+ Ingreso</button>
+                <button type="button" className="hf-btn hf-btn--accent" onClick={()=>setQuickExpModal(true)}>+ Gasto</button>
+              </div>
               {homeIncomeGoal===0&&!editingHomeGoal&&(
                 <button type="button" onClick={()=>{setHomeGoalInput("");setEditingHomeGoal(true);}}
                   style={{marginTop:"12px",background:"none",border:"1px dashed var(--line)",borderRadius:"8px",padding:"7px 12px",fontSize:"12px",color:"var(--muted)",cursor:"pointer",width:"100%"}}>
@@ -7035,17 +7098,15 @@ export default function App() {
                   </div>
                 </div>
               )}
-            </div>
+            </section>
 
             {/* ── CATEGORÍAS ── */}
             <div className="card" style={{padding:"18px 20px"}}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"14px"}}>
                 <div>
                   <h3 style={{margin:"0 0 2px",fontSize:"15px",fontWeight:800}}>Mis categorías</h3>
-                  <p style={{margin:0,fontSize:"12px",color:"var(--muted)"}}>Toca una para fijar su presupuesto</p>
+                  <p style={{margin:0,fontSize:"12px",color:"var(--muted)"}}>Toca una para fijar cuánto quieres gastar al mes</p>
                 </div>
-                <button type="button" style={{background:"#EFA576",color:"#fff",border:"none",borderRadius:"8px",padding:"7px 12px",fontSize:"12px",fontWeight:700,cursor:"pointer"}}
-                  onClick={()=>setQuickExpModal(true)}>+ Gasto</button>
               </div>
               <div className="pf-cat-grid">
                 {budgetCats.map(cat=>{
@@ -7094,17 +7155,29 @@ export default function App() {
               })()}
             </div>
 
-            {/* ── PAGOS Y DEUDAS ── */}
-            <div className="card" style={{padding:"18px 20px"}}>
-              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"14px"}}>
-                <h3 style={{margin:0,fontSize:"15px",fontWeight:800}}>Pagos y deudas</h3>
-                <div style={{display:"flex",gap:"6px"}}>
-                  <button type="button" className="fin-add-btn" onClick={()=>{setPaymentForm({name:"",amount:"",dayOfMonth:"",catKey:"hogar"});setPaymentModal({type:"home"});}}>+ Pago fijo</button>
-                  <button type="button" className="fin-add-btn" onClick={()=>{setDebtForm({name:"",total:"",paid:""});setDebtModal({type:"home"});}}>+ Deuda</button>
+            {/* ── PRESUPUESTO QUE SE LLENA CON LOS INGRESOS ── */}
+            <BudgetFundingCard budgetCats={budgetCats} incomes={monthIncomes} money={money}
+              onAddIncome={()=>{setHomeBudgetForm(c=>({...c,type:"Ingreso",linkedDebtId:""}));setShowBudgetModal(true);}}
+              onDictate={()=>setVoiceMoneyOpen(true)}
+              onDeleteIncome={deleteHomeBudgetItem}/>
+
+            {/* ── GASTOS HORMIGA ── */}
+            <AntExpensesCard items={monthAnts} prevMonthTotal={prevMonthAntTotal} money={money}
+              onAdd={()=>{setHomeBudgetForm(c=>({...c,type:"Gasto hormiga",linkedDebtId:"",antKind:"cafe",catKey:"personal"}));setShowBudgetModal(true);}}
+              onDictate={()=>setVoiceMoneyOpen(true)}
+              onDelete={deleteHomeBudgetItem}/>
+
+            {/* ── PAGOS FIJOS ── */}
+            <section className="card hf-card" aria-labelledby="hf-pay-title">
+              <header className="hf-card-head">
+                <div>
+                  <h3 id="hf-pay-title" className="hf-card-title">Pagos fijos del mes</h3>
+                  <p className="hf-card-sub">{homePayments.length>0?`${paidRows.length} de ${homePayments.length} pagados`:"Arriendo, servicios, colegio…"}</p>
                 </div>
-              </div>
-              {homePayments.length===0&&homeDebts.length===0?(
-                <p style={{textAlign:"center",color:"var(--muted)",fontSize:"13px",padding:"16px 0",margin:0}}>Sin pagos ni deudas registradas aún.</p>
+                <button type="button" className="hf-btn hf-btn--outline" onClick={()=>{setPaymentForm({name:"",amount:"",dayOfMonth:"",catKey:"hogar"});setPaymentModal({type:"home"});}}>+ Pago fijo</button>
+              </header>
+              {homePayments.length===0?(
+                <p className="hf-empty">Agrega tus pagos de cada mes y te aviso cuáles vencen pronto.</p>
               ):(
                 <>
                   {overdueRows.length>0&&(<div className="pf-pay-group"><p className="pf-pay-group-lbl pf-pay-group-lbl--urgent">Vencido</p>{overdueRows.map(p=><PayRow key={p.id} p={p} urgency="urgent"/>)}</div>)}
@@ -7112,38 +7185,21 @@ export default function App() {
                   {weekRows.length>0&&(<div className="pf-pay-group"><p className="pf-pay-group-lbl">Esta semana</p>{weekRows.map(p=><PayRow key={p.id} p={p} urgency="soon"/>)}</div>)}
                   {laterRows.length>0&&(<div className="pf-pay-group"><p className="pf-pay-group-lbl">Próximamente</p>{laterRows.map(p=><PayRow key={p.id} p={p} urgency="later"/>)}</div>)}
                   {paidRows.length>0&&(<div className="pf-pay-group"><p className="pf-pay-group-lbl pf-pay-group-lbl--paid">Pagado este mes ✓</p>{paidRows.map(p=><PayRow key={p.id} p={p} urgency="paid"/>)}</div>)}
-                  {homeDebts.length>0&&(
-                    <div style={{marginTop:"14px",paddingTop:"14px",borderTop:"1px solid var(--line)"}}>
-                      <p style={{margin:"0 0 10px",fontSize:"11px",fontWeight:700,color:"var(--muted)",textTransform:"uppercase",letterSpacing:"0.5px"}}>Deudas activas</p>
-                      <div style={{display:"flex",flexDirection:"column",gap:"10px"}}>
-                        {homeDebts.map(d=>{
-                          const rem=Math.max(0,d.total-d.paid);
-                          const pct=d.total>0?Math.min(100,Math.round((d.paid/d.total)*100)):0;
-                          return (
-                            <div key={d.id} className="pf-debt-card">
-                              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"6px"}}>
-                                <span style={{fontSize:"13px",fontWeight:700,color:"var(--ink)",cursor:"pointer"}} onClick={()=>{setDebtForm({name:d.name,total:String(d.total),paid:String(d.paid)});setDebtModal({type:"home",item:d});}}>{d.name}</span>
-                                <div style={{display:"flex",alignItems:"center",gap:"6px"}}>
-                                  <span style={{fontSize:"11px",fontWeight:600,color:"#DC2626"}}>Falta {money.format(rem)}</span>
-                                  <button type="button" className="fin-del-btn" onClick={()=>setHomeDebts(prev=>prev.filter(x=>x.id!==d.id))} aria-label="Cerrar">×</button>
-                                </div>
-                              </div>
-                              <div style={{height:"6px",background:"rgba(0,0,0,0.07)",borderRadius:"3px",overflow:"hidden",marginBottom:"6px"}}>
-                                <div style={{height:"100%",width:`${pct}%`,background:"#2563EB",borderRadius:"3px",transition:"width 0.5s"}}/>
-                              </div>
-                              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-                                <span style={{fontSize:"11px",color:"var(--muted)"}}>Pagado {money.format(d.paid)} · {pct}%</span>
-                                <button type="button" className="fin-abono-btn" onClick={()=>setAbonoModal({type:"home",debtId:d.id,abonoAmt:""})}>+ Abono</button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
                 </>
               )}
-            </div>
+            </section>
+
+            {/* ── DEUDAS ── */}
+            <DebtsCard debts={homeDebts} abonos={homeBudget.filter(i=>i.linkedDebtId)} money={money}
+              onAdd={()=>{setDebtForm({name:"",total:"",paid:"",monthlyPayment:"",rate:"",payDay:""});setDebtModal({type:"home"});}}
+              onEdit={(d)=>{setDebtForm({name:d.name,total:String(d.total),paid:String(d.paid),monthlyPayment:d.monthlyPayment?String(d.monthlyPayment):"",rate:d.rate?String(d.rate):"",payDay:d.payDay?String(d.payDay):""});setDebtModal({type:"home",item:d});}}
+              onDelete={(d)=>setHomeDebts(prev=>prev.filter(x=>x.id!==d.id))}
+              onAbono={(d)=>setAbonoModal({type:"home",debtId:d.id,abonoAmt:""})}/>
+
+            {voiceMoneyOpen&&(
+              <VoiceMoneyModal onClose={()=>setVoiceMoneyOpen(false)} callAi={callGemini} budgetCats={budgetCats}
+                onConfirm={confirmVoiceMoneyItems}/>
+            )}
 
             {/* ── MODAL: Registrar gasto rápido ── */}
             {quickExpModal&&(
@@ -7223,6 +7279,18 @@ export default function App() {
                       style={{width:"100%",padding:"11px 14px",border:"1px solid var(--line)",borderRadius:"10px",font:"inherit",fontSize:"14px",background:"#faf7f5",outline:"none",boxSizing:"border-box"}}>
                       {BUDGET_CATS_DEFAULT.map(c=><option key={c.key} value={c.key}>{c.emoji} {c.label}</option>)}
                     </select>
+                  </div>
+                )}
+                {homeBudgetForm.type==="Gasto hormiga"&&(
+                  <div>
+                    <span className="hf-label">¿En qué se fue?</span>
+                    <div className="hf-kind-pick" role="group" aria-label="Tipo de gasto hormiga">
+                      {ANT_KINDS.map(k=>(
+                        <button key={k.key} type="button" aria-pressed={homeBudgetForm.antKind===k.key}
+                          className={homeBudgetForm.antKind===k.key?"hf-kind-on":""}
+                          onClick={()=>setHomeBudgetForm(c=>({...c,antKind:k.key}))}>{k.emoji} {k.label}</button>
+                      ))}
+                    </div>
                   </div>
                 )}
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px"}}>

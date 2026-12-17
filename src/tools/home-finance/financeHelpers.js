@@ -1,0 +1,167 @@
+// Utilidades puras para Mis Finanzas (Hogar): sin estado, sin React.
+// Las usan los componentes de esta carpeta y App.jsx (al confirmar
+// movimientos dictados por voz o detectados por correo).
+
+// Tipos de gasto hormiga. La IA (correo y voz) devuelve una de estas claves;
+// para movimientos viejos o escritos a mano se infiere por palabras clave.
+export const ANT_KINDS = [
+  { key: "cafe",          emoji: "☕", label: "Café y antojos" },
+  { key: "domicilios",    emoji: "🛵", label: "Domicilios" },
+  { key: "transporte",    emoji: "🚕", label: "Taxis y apps" },
+  { key: "suscripciones", emoji: "📱", label: "Suscripciones" },
+  { key: "compras",       emoji: "🛍️", label: "Compras impulsivas" },
+  { key: "comisiones",    emoji: "🏦", label: "Comisiones bancarias" },
+  { key: "otros",         emoji: "🐜", label: "Otros" },
+];
+export const ANT_KIND_KEYS = ANT_KINDS.map((k) => k.key);
+
+const ANT_KEYWORDS = {
+  cafe: /caf[eé]|tinto|capuchino|starbucks|juan valdez|oma\b|antojo|snack|paquete|dulce|chocolat|gaseosa|coca|empanada|pan(ader)?|helado|galleta|chicle|onces|algo de comer|mecato/i,
+  domicilios: /rappi|domicilio|ifood|didi food|uber eats|pedidos ya|pedidosya|delivery|a domicilio/i,
+  transporte: /uber|didi|cabify|indriver|taxi|beat\b|picap/i,
+  suscripciones: /netflix|spotify|disney|hbo|\bmax\b|prime video|amazon prime|youtube premium|apple|icloud|google one|suscripci|chatgpt|canva/i,
+  compras: /shein|temu|aliexpress|mercado ?libre|tienda|antojo de compra|ropa|accesorio/i,
+  comisiones: /comisi[oó]n|cuota de manejo|4 ?x ?1000|gmf|retiro en cajero|cajero|intereses? de mora/i,
+};
+
+export function guessAntKind(description = "") {
+  for (const kind of ["comisiones", "suscripciones", "domicilios", "transporte", "cafe", "compras"]) {
+    if (ANT_KEYWORDS[kind].test(description)) return kind;
+  }
+  return null;
+}
+
+export function antKindOf(item) {
+  if (item.antKind && ANT_KIND_KEYS.includes(item.antKind)) return item.antKind;
+  return guessAntKind(item.description) || "otros";
+}
+
+const CAT_KEYWORDS = [
+  ["mercado", /mercado|supermercado|s[uú]per\b|[eé]xito|d1\b|ara\b|olímpica|olimpica|carulla|jumbo|verdura|fruta|carne|tienda de barrio/i],
+  ["transporte", /gasolina|bus\b|transmilenio|metro\b|peaje|parqueadero|uber|didi|taxi|cabify|moto|carro|soat|tecnomec/i],
+  ["salud", /droguer|farmacia|m[eé]dic|cita|medicina|eps|odont|dentista|examen|laboratorio/i],
+  ["familia", /colegio|pañal|panal|niñ|hij|beb[eé]|guarder|jard[ií]n|pensi[oó]n escolar|uniforme|juguete/i],
+  ["educacion", /curso|libro|universidad|clase|matr[ií]cula|diplomado|taller/i],
+  ["entretenimiento", /cine|netflix|spotify|disney|salida|restaurante|paseo|fiesta|concierto|bar\b/i],
+  ["personal", /caf[eé]|tinto|antojo|snack|rappi|domicilio|uñas|unas\b|peluquer|ropa|maquillaje|spa|gimnasio|gym|cosm[eé]tic|zapato/i],
+  ["ahorro", /ahorr|cdt|inversi[oó]n|fondo/i],
+  ["hogar", /arriendo|alquiler|renta|luz|agua|gas\b|internet|celular|plan de datos|administraci[oó]n|servicios|aseo|empleada/i],
+];
+export function guessCatKey(description = "") {
+  for (const [key, re] of CAT_KEYWORDS) if (re.test(description)) return key;
+  return "hogar";
+}
+
+// Mes "YYYY-MM" al que pertenece un movimiento del hogar.
+export function monthOf(item) {
+  if (item.dueDate) return item.dueDate.slice(0, 7);
+  return new Date(item.createdAt || Date.now()).toISOString().slice(0, 7);
+}
+
+export function prevMonthKey(monthKey) {
+  const [y, m] = monthKey.split("-").map(Number);
+  const d = new Date(y, m - 2, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+// ─── Parser local de dictados ("me pagaron 350 mil de Andrea") ─────────────
+// Respaldo cuando la IA no está disponible: entiende los formatos que suele
+// producir el dictado del navegador ("350 mil", "1.200.000", "1,5 millones",
+// "un millón 200 mil", "$45.000"). La usuaria siempre revisa el resultado
+// antes de guardarlo, así que un error aquí nunca toca sus finanzas solo.
+const WORD_NUMS = {
+  un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10,
+  once: 11, doce: 12, quince: 15, veinte: 20, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60,
+  setenta: 70, ochenta: 80, noventa: 90, cien: 100, ciento: 100, doscientos: 200, trescientos: 300,
+  cuatrocientos: 400, quinientos: 500, seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900,
+  medio: 0.5,
+};
+
+function toNumber(raw) {
+  if (raw in WORD_NUMS) return WORD_NUMS[raw];
+  if (/^\d{1,3}([.,]\d{3})+$/.test(raw)) return Number(raw.replace(/[.,]/g, ""));
+  return Number(raw.replace(",", "."));
+}
+
+const NUM = "(\\d+(?:[.,]\\d+)*|" + Object.keys(WORD_NUMS).join("|") + ")";
+const UNIT = "(millones|mill[oó]n|mil|k|lucas?|barras?)";
+const AMOUNT_RE = new RegExp(`\\$?\\s*${NUM}\\s*${UNIT}?(?:\\s*(?:y\\s+)?${NUM}\\s*(mil)?)?(?:\\s*(?:pesos|cop|d[oó]lares|usd))?`, "i");
+
+const UNIT_MULT = (u = "") => {
+  u = u.toLowerCase();
+  if (u.startsWith("mill")) return 1_000_000;
+  if (u === "mil" || u === "k" || u.startsWith("luca") || u.startsWith("barra")) return 1000;
+  return 1;
+};
+
+export function extractAmount(text) {
+  const m = AMOUNT_RE.exec(text);
+  if (!m) return null;
+  let amount = toNumber(m[1].toLowerCase()) * UNIT_MULT(m[2]);
+  // "un millón 200 mil": la segunda parte solo suma si la primera era millones
+  if (m[3] && m[2] && UNIT_MULT(m[2]) === 1_000_000) {
+    amount += toNumber(m[3].toLowerCase()) * (m[4] ? 1000 : 1);
+  }
+  if (!amount || !Number.isFinite(amount) || amount <= 0) return null;
+  return { amount: Math.round(amount), match: m[0] };
+}
+
+const INCOME_RE = /recib|me pag|me consign|me transfi|me lleg|me entr|cobr[eé]|ingres|vend[ií]|salario|sueldo|quincena|honorarios|me abonaron|me depositaron/i;
+const FILLER_RE = /^(y\s+|tambi[eé]n\s+|luego\s+|adem[aá]s\s+|hoy\s+|ayer\s+)+/i;
+
+const VERBS_RE = /(?<!\p{L})(me gast[eé]|gast[eé]|pagu[eé]|compr[eé]|recib[ií]|me pagaron|me consignaron|me transfirieron|me depositaron|me abonaron|cobr[eé]|vend[ií]|ingres[oó]|me lleg[oó]|me entraron)(?!\p{L})/giu;
+
+function cleanDescription(clause, amountText) {
+  let d = clause.replace(amountText, " ")
+    .replace(VERBS_RE, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(FILLER_RE, "")
+    .replace(/^(en|de|por|del|para|a)\s+/i, "")
+    .replace(/\s+(en|de|por|del|la|el|un|una|pesos)$/i, "")
+    .trim();
+  if (!d) return "";
+  return d.charAt(0).toUpperCase() + d.slice(1);
+}
+
+export function parseMoneyTextLocal(text = "") {
+  const clauses = text
+    .split(/[;\n]|,\s+|\.\s+|\s+y\s+(?=(?:me|gast|pagu|compr|recib|cobr|vend|tambi|luego|otro|otra|\$?\d))/i)
+    .map((c) => c.trim())
+    .filter(Boolean);
+  const items = [];
+  for (const clause of clauses) {
+    const found = extractAmount(clause);
+    if (!found) continue;
+    const isIncome = INCOME_RE.test(clause);
+    const description = cleanDescription(clause, found.match) || (isIncome ? "Ingreso" : "Gasto");
+    const antKind = isIncome ? null : guessAntKind(clause) || (/hormiga/i.test(clause) ? "otros" : null);
+    items.push({
+      type: isIncome ? "income" : "expense",
+      amount: found.amount,
+      description: description.slice(0, 120),
+      catKey: isIncome ? null : guessCatKey(clause),
+      isAnt: !!antKind,
+      antKind,
+    });
+  }
+  return items;
+}
+
+// ─── Deudas ───────────────────────────────────────────────────────────────
+// Meses para saldar con cuota fija y tasa mensual (%). null si la cuota no
+// alcanza ni para cubrir los intereses (la deuda nunca baja).
+export function monthsToPayoff(remaining, monthlyPayment, monthlyRatePct = 0) {
+  if (!remaining || remaining <= 0) return 0;
+  if (!monthlyPayment || monthlyPayment <= 0) return null;
+  const r = (Number(monthlyRatePct) || 0) / 100;
+  if (r <= 0) return Math.ceil(remaining / monthlyPayment);
+  if (monthlyPayment <= remaining * r) return null;
+  return Math.ceil(-Math.log(1 - (r * remaining) / monthlyPayment) / Math.log(1 + r));
+}
+
+export function addMonthsLabel(months) {
+  const d = new Date();
+  d.setMonth(d.getMonth() + months);
+  return d.toLocaleDateString("es-CO", { month: "long", year: "numeric" });
+}

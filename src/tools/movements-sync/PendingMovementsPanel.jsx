@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { getMyAddress, listPending, resolvePending } from "./api";
+import { ANT_KINDS } from "../home-finance/financeHelpers";
 import "./PendingMovementsPanel.css";
 
 /**
@@ -12,7 +13,7 @@ import "./PendingMovementsPanel.css";
  * Diseñada para incrustarse dentro de una pantalla existente (Mis Finanzas),
  * no es una vista de página completa como InvoicingTool.
  */
-export default function PendingMovementsPanel({ money, currency, onConfirmToHome, onConfirmToBusiness }) {
+export default function PendingMovementsPanel({ money, currency, budgetCats = [], onConfirmToHome, onConfirmToBusiness }) {
   const [address, setAddress] = useState("");
   const [pending, setPending] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -56,6 +57,25 @@ export default function PendingMovementsPanel({ money, currency, onConfirmToHome
     setPending((prev) => prev.filter((p) => p.item_id !== item.item_id));
   };
 
+  // Confirmar todo a Hogar sigue siendo una decisión explícita de la usuaria
+  // (un toque, viendo la lista) — no se agrega nada sin que ella lo vea.
+  const resolveAllHome = async () => {
+    for (const item of [...pending]) {
+      // secuencial a propósito: cada confirmación usa ids basados en Date.now()
+      await resolve(item, "home");
+    }
+  };
+
+  const describeClass = (item) => {
+    if (item.type === "income") return null;
+    const cat = budgetCats.find((c) => c.key === item.category);
+    const ant = item.antKind ? ANT_KINDS.find((k) => k.key === item.antKind) : null;
+    const parts = [];
+    if (ant) parts.push(`🐜 Hormiga · ${ant.label}`);
+    if (cat) parts.push(`${cat.emoji} ${cat.label}`);
+    return parts.join(" · ") || null;
+  };
+
   const fmt = (n) => (money ? money.format(n) : `${currency} ${Number(n || 0).toFixed(2)}`);
 
   if (loading) return null; // no ocupar espacio mientras carga, no es una pantalla principal
@@ -81,9 +101,15 @@ export default function PendingMovementsPanel({ money, currency, onConfirmToHome
           <p className="pms-hint">
             En Gmail: Configuración → Ver todos los ajustes → Filtros y direcciones bloqueadas → Crear un filtro
             (De: el correo de notificaciones de tu banco) → Reenviar a → agrega esta dirección.
-            Los movimientos detectados aparecerán aquí para que los confirmes con un toque — nunca se agregan solos.
+            Abi lee cada notificación, separa ingresos de gastos y detecta los gastos hormiga. Aparecen aquí para que los confirmes con un toque — nunca se agregan solos.
           </p>
         </div>
+      )}
+
+      {pending.length > 1 && (
+        <button type="button" className="pms-all-btn" disabled={!!resolving} onClick={resolveAllHome}>
+          Agregar los {pending.length} a Hogar
+        </button>
       )}
 
       {pending.length > 0 && (
@@ -96,6 +122,7 @@ export default function PendingMovementsPanel({ money, currency, onConfirmToHome
                 <span className="pms-item-desc">{item.description}</span>
                 {item.date && <span className="pms-item-date">{item.date}</span>}
               </div>
+              {describeClass(item) && <p className="pms-item-class">{describeClass(item)}</p>}
               {item.fromAddress && <p className="pms-item-source">de {item.fromAddress}</p>}
               <div className="pms-item-actions">
                 <button type="button" disabled={resolving === item.item_id} onClick={() => resolve(item, "home")}>Agregar a Hogar</button>

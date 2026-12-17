@@ -34,6 +34,8 @@ const EMAILS_PER_USER_PER_DAY = 100; // generoso para uso real, bajo para frenar
 const MAX_BODY_CHARS = 6000;
 const PENDING_TTL_DAYS = 30; // si nunca lo revisa, se autoelimina — no acumulamos contenido de correos bancarios indefinidamente
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const FIN_CATS = ["hogar", "mercado", "familia", "transporte", "salud", "personal", "entretenimiento", "educacion", "ahorro"];
+const ANT_KINDS = ["cafe", "domicilios", "transporte", "suscripciones", "compras", "comisiones", "otros"];
 
 async function fetchRawEmail(bucket, key) {
   const res = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
@@ -64,7 +66,7 @@ ${bodyText.slice(0, MAX_BODY_CHARS)}
 Si NO es una notificación de movimiento bancario real (publicidad, spam, un correo cualquiera, un resumen no transaccional), responde exactamente: {"is_transaction": false}
 
 Si SÍ es una notificación de movimiento bancario real, responde con este JSON exacto (sin texto adicional, sin markdown):
-{"is_transaction": true, "type": "income" o "expense", "amount": número positivo sin símbolos ni separadores de miles, "currency": código de 3 letras (COP, USD, MXN, etc. — el que mejor infieras), "date": "YYYY-MM-DD" o null si no la puedes determinar, "description": "descripción corta, máx 15 palabras, ej: comercio o persona involucrada"}
+{"is_transaction": true, "type": "income" o "expense", "amount": número positivo sin símbolos ni separadores de miles, "currency": código de 3 letras (COP, USD, MXN, etc. — el que mejor infieras), "date": "YYYY-MM-DD" o null si no la puedes determinar, "description": "descripción corta, máx 15 palabras, ej: comercio o persona involucrada", "category": solo si es egreso, uno de "hogar" (arriendo, servicios, internet), "mercado" (supermercado, comida para la casa), "familia" (hijos, colegio, pañales), "transporte" (gasolina, bus, taxi, apps), "salud" (droguería, médico), "personal" (café, antojos, ropa, cuidado personal), "entretenimiento" (salidas, restaurantes, plataformas), "educacion" (cursos, libros), "ahorro" (si es ingreso: null), "is_ant": solo egresos — true si es un gasto hormiga (pequeño, frecuente, no planeado: café, snacks, domicilios, Uber, suscripciones, comisiones bancarias, compras impulsivas pequeñas); arriendo, mercado grande, colegio o cuotas de crédito NO lo son, "ant_kind": si is_ant es true uno de "cafe" (café, tinto, snacks, antojos), "domicilios" (Rappi, domicilios), "transporte" (Uber, DiDi, taxis), "suscripciones" (Netflix, Spotify, apps), "compras" (compras pequeñas impulsivas: Shein, Temu, tiendas), "comisiones" (cuota de manejo, 4x1000, comisiones bancarias), "otros", si no null}
 
 Responde SOLO el JSON, nada más.`;
 
@@ -73,7 +75,7 @@ Responde SOLO el JSON, nada más.`;
     headers: { "Content-Type": "application/json", "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({
       model: CLAUDE_MODEL,
-      max_tokens: 300,
+      max_tokens: 400,
       messages: [{ role: "user", content: prompt }],
     }),
   });
@@ -98,7 +100,12 @@ export function validateExtraction(parsed) {
   if (!isNonEmptyString(parsed.currency, 10)) return null;
   const date = DATE_RE.test(parsed.date || "") ? parsed.date : null;
   const description = isNonEmptyString(parsed.description, 300) ? parsed.description.slice(0, 300) : "Movimiento detectado";
-  return { type: parsed.type, amount, currency: parsed.currency.slice(0, 10), date, description };
+  // Clasificación para Mis Finanzas (Hogar): solo valores de las listas cerradas.
+  const isExpense = parsed.type === "expense";
+  const category = isExpense && FIN_CATS.includes(parsed.category) ? parsed.category : null;
+  const isAnt = isExpense && parsed.is_ant === true;
+  const antKind = isAnt ? (ANT_KINDS.includes(parsed.ant_kind) ? parsed.ant_kind : "otros") : null;
+  return { type: parsed.type, amount, currency: parsed.currency.slice(0, 10), date, description, category, isAnt, antKind };
 }
 
 export const handler = async (event) => {
