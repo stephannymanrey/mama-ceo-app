@@ -9,6 +9,7 @@ import ThankYou from "./ThankYou";
 import PlanBuilder from "./PlanBuilder";
 import ClaseVSL from "./ClaseVSL";
 import Consultoria from "./Consultoria";
+import VisionBoard from "./VisionBoard";
 import WeeklyDump from "./WeeklyDump";
 import SilenceCutter from "./SilenceCutter";
 import InvoicingTool from "./tools/invoicing/InvoicingTool";
@@ -2673,6 +2674,7 @@ export default function App() {
   if (cleanPath === "/businessplan" || cleanPath === "/plan-de-negocio") return <PlanBuilder />;
   if (cleanPath === "/editor") return <SilenceCutter />;
   if (cleanPath === "/consultoria") return <Consultoria />;
+  if (cleanPath === "/visionboard") return <VisionBoard />;
   if (cleanPath === "/clase" || cleanPath === "/video") {
     return (
       <ClaseVSL
@@ -3356,6 +3358,19 @@ export default function App() {
             <span className="sidebar-tool-label">
               UMP Business Plan
               <span className="sidebar-miniapp-sub">Construye tu plan de negocio gratis</span>
+            </span>
+            <span className="sidebar-miniapp-arrow">↗</span>
+          </a>
+          <a
+            className="sidebar-tool-btn sidebar-miniapp-btn"
+            href="/visionboard"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Vision Board 2027 — Tu mapa de sueños">
+            <span className="sidebar-tool-icon">🌟</span>
+            <span className="sidebar-tool-label">
+              Vision Board 2027
+              <span className="sidebar-miniapp-sub">Tu mapa de sueños y fondo de pantalla</span>
             </span>
             <span className="sidebar-miniapp-arrow">↗</span>
           </a>
