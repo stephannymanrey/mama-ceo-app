@@ -156,6 +156,11 @@ export const handler = async (event) => {
     let offerMap = {};
     try { offerMap = JSON.parse(process.env.HOTMART_OFFER_MAP || "{}"); } catch {}
     const planType = offerMap[offerCode];
+    // Las ofertas anuales (HOTMART_LINKS_YEAR en App.jsx) antes quedaban con
+    // 35 días como las mensuales — una clienta anual "vencía" al mes. Se
+    // pueden sobreescribir con HOTMART_ANNUAL_OFFERS (lista separada por comas).
+    const annualOffers = (process.env.HOTMART_ANNUAL_OFFERS || "56ccbjyb,03099551,sd3qm0jg").split(",").map(x => x.trim()).filter(Boolean);
+    const accessDays = annualOffers.includes(offerCode) ? 370 : 35; // margen para la renovación
 
     if (!buyerEmail)
       return respond(200, { received: true, note: "sin email" }, event, METHODS);
@@ -180,7 +185,7 @@ export const handler = async (event) => {
           ExpressionAttributeValues: {
             ":e": { S: buyerEmail.toLowerCase() },
             ":p": { S: isApproved ? (planType || "mama") : "free" },
-            ":x": { N: String(isApproved ? Date.now() + 35 * 24 * 60 * 60 * 1000 : 0) },
+            ":x": { N: String(isApproved ? Date.now() + accessDays * 24 * 60 * 60 * 1000 : 0) },
             ":u": { N: String(Date.now()) },
           },
         }));
@@ -191,7 +196,7 @@ export const handler = async (event) => {
     // Usuario encontrado — actualizar plan directamente
     try {
       if (isApproved && planType) {
-        const premiumExpiresAt = Date.now() + 35 * 24 * 60 * 60 * 1000; // 35 días (buffer para renovación)
+        const premiumExpiresAt = Date.now() + accessDays * 24 * 60 * 60 * 1000; // 35 días mensual / 370 anual (con margen)
         await dynamo.send(new UpdateItemCommand({
           TableName: TABLE,
           Key: { user_id: { S: foundUserId } },
