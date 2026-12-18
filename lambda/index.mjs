@@ -601,6 +601,20 @@ async function checkAndIncrDailyLimit(bucket, limit) {
   return true;
 }
 
+// Devuelve un cupo diario cuando la generación falló (no fue culpa de la usuaria).
+async function refundDailyLimit(bucket) {
+  const dayKey = `${bucket}_daily#${new Date().toISOString().slice(0, 10)}`;
+  try {
+    await dynamoCall("UpdateItem", {
+      TableName: TABLE,
+      Key: { user_id: { S: dayKey } },
+      UpdateExpression: "ADD #c :minus",
+      ExpressionAttributeNames: { "#c": "count" },
+      ExpressionAttributeValues: { ":minus": { N: "-1" } },
+    });
+  } catch (err) { console.warn(`[${bucket}] No se pudo devolver el cupo diario:`, err.message); }
+}
+
 async function handlePlanNegocio(publicEmail, context, event) {
   if (!ANTHROPIC_KEY) return respond(500, { error: "API key no configurada" }, event);
 
@@ -1080,11 +1094,13 @@ No uses script, image, foreignObject, style con @import ni enlaces. Máximo 80 e
     raw = await callClaude(prompt, 3800, "<svg", "visionIllustration", VISION_MODEL);
   } catch (err) {
     console.error("[visionIllustration] error:", err.message);
+    await refundDailyLimit(`visionArt#${userId}`);
     return respond(502, { error: "No salió bien esta vez. Intenta de nuevo." }, event);
   }
   const m = String(raw || "").match(/<svg[\s\S]*<\/svg>/i);
   if (!m || UNSAFE_SVG.test(m[0])) {
     console.error("[visionIllustration] SVG inválido o incompleto, largo:", raw?.length);
+    await refundDailyLimit(`visionArt#${userId}`);
     return respond(502, { error: "No salió bien esta vez. Intenta de nuevo." }, event);
   }
   return respond(200, { svg: m[0] }, event);
