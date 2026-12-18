@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { awsAuth } from "./lib/awsClient";
+import { awsAuth, getAwsAuthToken } from "./lib/awsClient";
 import RegisterGate from "./RegisterGate";
 import Logo from "./Logo";
 import "./VisionBoard.css";
@@ -15,6 +15,37 @@ import "./VisionBoard.css";
  * abrirlo, y está bien así porque no maneja datos de la cuenta — todo se
  * guarda en el dispositivo de la usuaria.
  */
+// Misma Lambda de IA que usa App.jsx (GEMINI_URL), acción visionIllustration.
+const AI_URL = "https://p5ftnawyxe.execute-api.us-east-1.amazonaws.com/default/mamaceo-gemini";
+
+// La plantilla (iframe, mismo origen) llama a window.parent.mamaceoVisionAI
+// con los sueños de una tarjeta y recibe { svg } o { error, status, message }.
+async function requestIllustration(context) {
+  try {
+    const token = await getAwsAuthToken();
+    if (!token) return { error: "sin_sesion", status: 401, message: "Tu sesión se cerró. Vuelve a iniciar sesión." };
+    const res = await fetch(AI_URL, {
+      method: "POST",
+      mode: "cors",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ type: "visionIllustration", context }),
+    });
+    const data = await res.json().catch(() => ({}));
+    // Lambda aún sin la acción desplegada → "Tipo no soportado".
+    if (res.status === 400 && /no soportado/i.test(data.error || "")) {
+      return { error: "unavailable", status: 400, message: "Las ilustraciones automáticas estarán disponibles muy pronto. Por ahora sube tu propia foto." };
+    }
+    if (!res.ok) return { error: data.error || `Error ${res.status}`, status: res.status, message: data.message };
+    return data;
+  } catch (err) {
+    return { error: err.message || "Error de red", status: 0 };
+  }
+}
+
+// Se define al cargar el módulo, antes de que exista el iframe. Sin sesión
+// válida la Lambda responde 401, así que exponerla no abre nada.
+if (typeof window !== "undefined") window.mamaceoVisionAI = requestIllustration;
+
 export default function VisionBoard() {
   const [status, setStatus] = useState("checking"); // "checking" | "guest" | "in"
   const [showGate, setShowGate] = useState(true);
