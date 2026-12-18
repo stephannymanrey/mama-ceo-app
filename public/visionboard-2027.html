@@ -72,11 +72,15 @@ main{max-width:1100px;margin:0 auto;padding:10px 20px 20px}
 .decl label{color:var(--acc)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media(max-width:700px){.grid{grid-template-columns:1fr}}
+.autoart{text-align:center;margin:-2px 0 16px}
+.autoart .go{font-size:16px;padding:13px 26px}
+.autoart .stat{margin-top:8px}
 .sm{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:16px;none}
 .sm h3{font-size:26px;font-weight:700;margin-bottom:2px}
 .sm .sb{color:var(--soft);font-size:13px;margin-bottom:10px}
 </style>
 <div class="sec-t">El corazón de mi año</div>
+<div class="autoart aibtn"><button class="go" id="autoArt" type="button">✨ Ilustrar mis 3 tarjetas</button><div class="stat" id="autoStat">Escribe tus sueños en cada tarjeta y Abi les crea una ilustración (3 al día).</div></div>
 <div id="bigs"></div>
 <div class="sec-t">Y también cuido de…</div>
 <div class="grid" id="smalls"></div>
@@ -114,8 +118,8 @@ figcaption{font-weight:700;margin:8px 0}
 <div class="box">
 <h2 style="font-size:30px;margin-bottom:12px">¡Tus fondos de pantalla están listos!</h2>
 <div class="two">
-<figure class="fp"><img id="outP" alt="Fondo de pantalla de celular, Vision Board 2027"><figcaption>📱 Para el celular</figcaption><button class="btn2 main" id="dlP" type="button" >Descargar para celular</button></figure>
-<figure class="fw"><img id="outW" alt="Fondo de pantalla 16:9, Vision Board 2027"><figcaption>🖥️ Para computador y tablet (16:9)</figcaption><button class="btn2 main" id="dlW" type="button" >Descargar 16:9</button></figure>
+<figure class="fp"><img id="outP" alt="Fondo de pantalla de celular, Vision Board 2027"><figcaption>📱 Para el celular (9:16)</figcaption><button class="btn2 main" id="dlP" type="button" >Descargar para celular</button></figure>
+<figure class="fw"><img id="outW" alt="Fondo de pantalla 16:9, Vision Board 2027"><figcaption>🖥️ Para computador (16:9)</figcaption><button class="btn2 main" id="dlW" type="button" >Descargar 16:9</button></figure>
 </div>
 <div class="row"><button class="btn2" id="close" type="button">Seguir editando</button></div>
 <p class="hint" id="hint">En el celular, mantén presionada la imagen y elige «Guardar imagen». En computador, clic derecho y «Guardar imagen como…».</p>
@@ -134,7 +138,7 @@ var AREAS=[
 {id:'hog',t:'Mi hogar',sb:'Un espacio que respire paz',ph:['Ej: Organizar la casa por zonas','Ej: Un rincón de oración','Ej: Mejora o compra pendiente']},
 {id:'ale',t:'Mi descanso y alegría',sb:'Disfrutar la vida que Dios me dio',ph:['Ej: Un viaje en familia','Ej: Un hobby solo para mí','Ej: Un día de silencio al mes']}
 ];
-var KEY='vb2027_v1',S={name:'',word:'',verse:'',a:{}};
+var KEY='vb2027_v1',S={name:'',word:'',verse:'',a:{}},GENS=[];
 AREAS.forEach(function(a){S.a[a.id]={d:['','',''],decl:'',img:''}});
 function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o){S.name=o.name||'';S.word=o.word||'';S.verse=o.verse||'';AREAS.forEach(function(a){var x=o.a&&o.a[a.id];if(x){S.a[a.id]={d:(x.d||['','','']).slice(0,3),decl:x.decl||'',img:x.img||''}}})}}}catch(e){}}
 var tmr;function save(){clearTimeout(tmr);tmr=setTimeout(function(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},300)}
@@ -142,7 +146,7 @@ function $(i){return document.getElementById(i)}
 function el(t,c,h){var e=document.createElement(t);if(c)e.className=c;if(h!=null)e.textContent=h;return e}
 
 function build(){
- var bigs=$('bigs'),sm=$('smalls');bigs.innerHTML='';sm.innerHTML='';
+ var bigs=$('bigs'),sm=$('smalls');bigs.innerHTML='';sm.innerHTML='';GENS=[];
  AREAS.forEach(function(a){
   var st=S.a[a.id];
   var wrap=el('div',a.big?'big '+a.id:'sm');
@@ -163,9 +167,10 @@ function build(){
    var paint=function(){ph.innerHTML='';bar.innerHTML='';
     if(st.img){var im=el('img');im.src=st.img;im.alt='';ph.appendChild(im)}
     else{var p=el('div','ph');p.appendChild(el('b',null,a.ic));p.appendChild(document.createTextNode('Crea una ilustración con tus sueños o sube tu propia foto'));ph.appendChild(p)}
-    var g=el('button','pb aibtn',st.img?'Crear otra':'Crear ilustración');g.type='button';g.onclick=function(){gen(a,st,idea,g,stat,paint)};bar.appendChild(g);
+    var g=el('button','pb aibtn',st.img?'Crear otra':'Crear ilustración');g.type='button';g.onclick=function(){gen(a,st,idea,g,stat,paint).catch(function(){})};bar.appendChild(g);
     var up=el('label','pb','Subir mi foto');var fi=el('input');fi.type='file';fi.accept='image/*';fi.hidden=true;fi.onchange=function(){if(fi.files[0])shrink(fi.files[0],function(u){st.img=u;stat.textContent='';save();paint()})};up.appendChild(fi);bar.appendChild(up);
     if(st.img){var rm=el('button','pb','Quitar');rm.type='button';rm.onclick=function(){st.img='';save();paint()};bar.appendChild(rm)}};
+   GENS.push({st:st,run:function(){return gen(a,st,idea,bar.querySelector('button.aibtn'),stat,paint)}});
    paint();pc.appendChild(ph);pc.appendChild(bar);pc.appendChild(idea);pc.appendChild(stat);wrap.appendChild(pc);wrap.appendChild(right);bigs.appendChild(wrap)
   }else{wrap.appendChild(right);sm.appendChild(wrap)}
  });
@@ -182,14 +187,28 @@ function cleanSvg(txt){var m=String(txt||'').match(/<svg[\s\S]*<\/svg>/i);if(!m)
 function svgToPng(svg){return new Promise(function(res,rej){var im=new Image();im.onload=function(){try{var c=document.createElement('canvas');c.width=600;c.height=744;var x=c.getContext('2d');x.fillStyle='#fbf6ef';x.fillRect(0,0,600,744);x.drawImage(im,0,0,600,744);res(c.toDataURL('image/jpeg',.9))}catch(e){rej(e)}};im.onerror=function(){rej({code:'bad'})};im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
 async function gen(a,st,idea,btn,stat,paint){
  var dr=st.d.filter(function(x){return x.trim()}),id=idea.value.trim(),dc=st.decl.trim();
- if(!dr.length&&!id&&!dc){stat.textContent='Escribe primero al menos un sueño en esta tarjeta y yo lo dibujo.';return}
- if(!SAMPLE)return;
+ if(!dr.length&&!id&&!dc){stat.textContent='Escribe primero al menos un sueño en esta tarjeta y yo lo dibujo.';return false}
+ if(!SAMPLE&&!MCAI)return false;
  btn.disabled=true;stat.textContent='Dibujando tu ilustración… puede tardar uno o dos minutos';
  var p='Crea una ilustración en SVG para el vision board 2027 de una mujer cristiana.\nÁrea: '+a.t+' ('+a.sb+').\n'+(dr.length?'Sus sueños: '+dr.join(' | ')+'\n':'')+(dc?'Su frase de fe: '+dc+'\n':'')+(id?'Idea suya para la imagen: '+id+'\n':'')+
  'Reglas: responde SOLO con el código <svg>, sin explicación ni markdown. Usa viewBox="0 0 400 496". Estilo: ilustración pictórica semi-realista, como una pintura digital cinematográfica, con sensación de profundidad y luz natural. Usa muchos degradados lineales y radiales, capas de primer plano, plano medio y fondo, sombras suaves, rayos de luz dorada, brillo y desenfoque suave en el fondo con feGaussianBlur, texturas sutiles y proporciones y perspectiva creíbles. Evita el look plano o de caricatura. Paleta cálida y natural (luz dorada de atardecer o amanecer, cielos suaves, verdes naturales, tonos piel y madera, crema, terracota, coral y dorado). Una sola escena clara y emotiva que represente sus sueños (por ejemplo un camino iluminado, manos y una Biblia abierta junto a una ventana con luz, una mesa de trabajo acogedora, un hogar cálido, un campo de flores, una familia vista de lejos o de espaldas). Personas solo como siluetas o de espaldas, sin rostros. Sin texto ni letras. No uses script, image, foreignObject ni enlaces. Puedes usar hasta 120 elementos y unos 14000 caracteres.';
- try{var r=await SAMPLE(p,{modelTier:'complex',cache:false});var svg=cleanSvg(r&&r.text);if(!svg)throw {code:'bad'};st.img=await svgToPng(svg);save();paint()}
- catch(e){btn.disabled=false;var c=e&&e.code;stat.textContent=c==='rate_limited'?'Vamos muy rápido. Espera un momento e inténtalo otra vez.':c==='not_granted'?'No se pudo activar la ilustración aquí. Sube tu propia foto.':c==='declined'?'':'No salió bien esta vez. Intenta de nuevo o sube tu foto.'}}
-(async function(){try{if(window.claude&&window.claude.use){var s=await window.claude.use('sample');if(s){SAMPLE=s;document.body.classList.add('hasai')}}}catch(e){}})();
+ try{var svg;
+  if(MCAI){var res=await MCAI({area:a.t,dreams:dr,decl:dc,idea:id});if(res&&res.error)throw {code:res.status===429||res.error==='unavailable'?'limit':'bad',msg:res.message};svg=cleanSvg(res&&res.svg)}
+  else{var r=await SAMPLE(p,{modelTier:'complex',cache:false});svg=cleanSvg(r&&r.text)}
+  if(!svg)throw {code:'bad'};st.img=await svgToPng(svg);stat.textContent='';save();paint();return true}
+ catch(e){btn.disabled=false;var c=e&&e.code;if(c==='limit'){stat.textContent=e.msg||'Ya creaste tus 3 ilustraciones de hoy. Sube tu propia foto o vuelve mañana.';throw e}stat.textContent=c==='rate_limited'?'Vamos muy rápido. Espera un momento e inténtalo otra vez.':c==='not_granted'?'No se pudo activar la ilustración aquí. Sube tu propia foto.':c==='declined'?'':'No salió bien esta vez. Intenta de nuevo o sube tu foto.'}}
+// Dentro de Mamá CEO la app (VisionBoard.jsx) expone mamaceoVisionAI, que
+// llama a la Lambda con la sesión de la usuaria. Fuera de la app no existe y
+// los botones de ilustración se ocultan (queda "Subir mi foto").
+var MCAI=null;try{if(window.parent!==window&&typeof window.parent.mamaceoVisionAI==='function'){MCAI=window.parent.mamaceoVisionAI;document.body.classList.add('hasai')}}catch(e){}
+$('autoArt').onclick=async function(){
+ var b=this,st=$('autoStat'),todo=GENS.filter(function(g){return !g.st.img&&(g.st.d.some(function(x){return x.trim()})||g.st.decl.trim())});
+ if(!todo.length){st.textContent=GENS.some(function(g){return g.st.img})?'Tus tarjetas ya tienen ilustración. Usa «Crear otra» en la que quieras cambiar.':'Escribe primero al menos un sueño en cada tarjeta.';return}
+ b.disabled=true;var ok=0;
+ for(var i=0;i<todo.length;i++){st.textContent='Dibujando '+(i+1)+' de '+todo.length+'… puede tardar unos segundos';
+  try{if(await todo[i].run())ok++}catch(e){st.textContent=(e&&e.msg)||'Ya creaste tus 3 ilustraciones de hoy.';b.disabled=false;return}}
+ st.textContent=ok===todo.length?'¡Listo! Tus ilustraciones están en cada tarjeta.':'Algunas no salieron bien. Inténtalo otra vez en esa tarjeta.';b.disabled=false};
+(async function(){try{if(!MCAI&&window.claude&&window.claude.use){var s=await window.claude.use('sample');if(s){SAMPLE=s;document.body.classList.add('hasai')}}}catch(e){}})();
 
 ['name','word','verse'].forEach(function(k){$(k).oninput=function(){S[k]=this.value;save()}});
 
@@ -298,10 +317,15 @@ async function renderWide(){
   else drawDreams(c,L,x+26,y+88,25,6,CO,CA,30)});
  return cv}
 
+// El diseño del celular se dibuja en 1080×2400 y se encaja en un lienzo
+// 9:16 (1440×2560) con el mismo fondo, para que sirva de fondo de pantalla
+// en cualquier celular sin recortar nada.
+function fit916(src){var OW=1440,OH=2560,cv=document.createElement('canvas');cv.width=OW;cv.height=OH;var c=cv.getContext('2d');
+ bgBase(c,OW,OH,false);var s=OH/src.height,w=src.width*s;c.imageSmoothingQuality='high';c.drawImage(src,(OW-w)/2,0,w,OH);return cv}
 var lastCv={};
 $('make').onclick=async function(){
  var b=this;b.disabled=true;b.textContent='Creando…';
- try{lastCv.p=await renderPhone();lastCv.w=await renderWide();$('outP').src=lastCv.p.toDataURL('image/png');$('outW').src=lastCv.w.toDataURL('image/png');$('modal').classList.add('on');b.textContent='Crear mis fondos de pantalla'}catch(e){b.textContent='Ups, inténtalo de nuevo'}
+ try{lastCv.p=fit916(await renderPhone());lastCv.w=await renderWide();$('outP').src=lastCv.p.toDataURL('image/png');$('outW').src=lastCv.w.toDataURL('image/png');$('modal').classList.add('on');b.textContent='Crear mis fondos de pantalla'}catch(e){b.textContent='Ups, inténtalo de nuevo'}
  b.disabled=false};
 $('close').onclick=function(){$('modal').classList.remove('on')};
 function dlOne(k,base){
@@ -315,7 +339,7 @@ function dlOne(k,base){
    var u=URL.createObjectURL(bl),a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},4000)
   }catch(e){$('hint').textContent='No se pudo descargar. Mantén presionada la imagen (celular) o clic derecho (computador) y guárdala.'}
  },'image/png')}
-$('dlP').onclick=function(){dlOne('p','Fondo-celular-Vision-Board-2027')};
+$('dlP').onclick=function(){dlOne('p','Fondo-celular-9x16-Vision-Board-2027')};
 $('dlW').onclick=function(){dlOne('w','Fondo-16x9-Vision-Board-2027')};
 $('clear').onclick=function(){$('conf').classList.add('on')};
 $('no').onclick=function(){$('conf').classList.remove('on')};
