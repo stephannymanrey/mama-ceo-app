@@ -867,6 +867,10 @@ export default function App() {
   const [syncError, setSyncError] = useState("");
   const [isRestoringRemote, setIsRestoringRemote] = useState(false);
   const [cloudReadyUserId, setCloudReadyUserId] = useState(null);
+  // Se marca cuando ya se cargó el plan real de la usuaria (datos remotos +
+  // activación pendiente de Hotmart). Hasta entonces no se muestra el bloqueo
+  // de "elige tu plan", para no tapárselo por error a quien ya pagó.
+  const [planCheckedUserId, setPlanCheckedUserId] = useState(null);
   const [remoteStorageEnabled, setRemoteStorageEnabled] = useState(true);
   const awsActive = isAwsConfigured;
   const [businessSettings, setBusinessSettings] = useState({
@@ -1953,6 +1957,7 @@ export default function App() {
           } catch (err) {
             console.error("Error verificando activación pendiente de Hotmart:", err);
           }
+          if (!cancelled) setPlanCheckedUserId(user.id);
         } else {
           const storedState = loadState();
           if (!cancelled) applyLoadedState(storedState || createBlankUserState());
@@ -2746,6 +2751,46 @@ export default function App() {
             {isRestoringRemote ? "Sincronizando tu información segura..." : "Preparando tu espacio..."}
           </p>
         </div>
+      </div>
+    );
+  }
+
+  // ── Sin plan pago no se usa la app ──
+  // La app ya no tiene plan gratis ni prueba gratis: quien no tiene un plan
+  // activo (o se le venció) solo ve esta pantalla para elegir plan o ver la
+  // clase gratis. Sus datos no se tocan; aparecen apenas active un plan.
+  // Si la carga remota falla, planCheckedUserId nunca se marca y NO se
+  // bloquea: preferimos no dejar por fuera a una clienta que sí pagó.
+  // Las mini apps gratis (/visionboard, /businessplan…) son rutas propias de
+  // arriba y no pasan por aquí. Las rutas de IA validan el plan en la Lambda.
+  const needsPaidPlan = !!user && awsActive && planCheckedUserId === user.id && effectivePlan === "free";
+  if (needsPaidPlan) {
+    const hadPlan = !!premiumExpiresAt;
+    return (
+      <div className="paywall-shell">
+        <header className="paywall-top">
+          <Logo width={150} />
+          <button type="button" className="paywall-logout" onClick={signOut}>Cerrar sesión</button>
+        </header>
+        <section className="paywall-hero" aria-labelledby="paywall-title">
+          <p className="paywall-kicker">{hadPlan ? "Tu plan terminó" : "Tu cuenta está lista"}</p>
+          <h1 id="paywall-title" className="paywall-title">
+            {profileSetup?.name ? `${profileSetup.name.split(" ")[0]}, ` : ""}elige tu plan para empezar 🌸
+          </h1>
+          <p className="paywall-text">
+            {hadPlan
+              ? "Todo lo que organizaste sigue guardado. Activa tu plan y lo encuentras tal como lo dejaste."
+              : "Mamá CEO organiza tu hogar y tu negocio en un solo lugar. Elige el plan que va contigo, o mira primero la clase gratis para ver cómo funciona."}
+          </p>
+          <div className="paywall-actions">
+            <a className="paywall-btn paywall-btn--primary" href="#planes">Ver los planes</a>
+            <a className="paywall-btn paywall-btn--ghost" href="/clase">▶ Ver la clase gratis</a>
+          </div>
+          <p className="paywall-mini">
+            Mientras tanto puedes usar gratis el <a href="/visionboard">Vision Board 2027</a> y el <a href="/businessplan">UMP Business Plan</a>.
+          </p>
+        </section>
+        <div id="planes" className="paywall-plans">{renderPricing()}</div>
       </div>
     );
   }
@@ -8239,6 +8284,7 @@ export default function App() {
           })}
         </div>
 
+        {effectivePlan!=="free"&&(
         <div className="card" style={{maxWidth:"1000px",margin:"28px auto 0",padding:"24px"}}>
           <h3 style={{margin:"0 0 16px"}}>Tu uso actual • Plan {effectivePlan==="free"?"Gratis":effectivePlan==="mama"?"Mamá Organizada":effectivePlan==="emprendedora"?"Emprendedora":"CEO"}</h3>
           <div style={{display:"grid",gap:"14px"}}>
@@ -8250,6 +8296,7 @@ export default function App() {
             ))}
           </div>
         </div>
+        )}
 
         <div className="card" style={{maxWidth:"1000px",margin:"20px auto 0",padding:"24px",border:"2px dashed var(--line)"}}>
           <h3 style={{margin:"0 0 8px"}}>🔑 ¿Tienes un código de acceso beta?</h3>

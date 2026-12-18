@@ -9476,3 +9476,24 @@ input, select, textarea { transition: border-color 150ms ease, box-shadow 150ms 
   .pf-pay-row { flex-wrap: wrap; }
   .pf-pay-right { width: 100%; justify-content: flex-end; }
 }
+
+/* ── Bloqueo "elige tu plan" (cuentas sin plan pago) ── */
+.paywall-shell { min-height: 100vh; background: linear-gradient(180deg, #FFFAF4 0%, #FFFAF4 60%, #FDF0E5 100%); padding: 0 16px 48px; }
+.paywall-top { max-width: 1100px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 18px 4px; }
+.paywall-logout { border: 1px solid var(--line); background: #fff; color: var(--muted); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.paywall-logout:hover { color: var(--ink); }
+.paywall-hero { max-width: 620px; margin: 24px auto 32px; text-align: center; }
+.paywall-kicker { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.25em; text-transform: uppercase; color: #BF573C; }
+.paywall-title { margin: 8px 0 12px; font-size: clamp(26px, 6vw, 40px); line-height: 1.15; color: var(--ink); }
+.paywall-text { margin: 0 auto 22px; font-size: 15px; line-height: 1.6; color: var(--muted); }
+.paywall-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.paywall-btn { display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; padding: 13px 24px; font-size: 15px; font-weight: 700; text-decoration: none; transition: filter 0.15s, transform 0.12s; }
+.paywall-btn:active { transform: scale(0.98); }
+.paywall-btn--primary { background: linear-gradient(135deg, #EFA576, #BF573C); color: #fff; box-shadow: 0 10px 24px rgba(191, 87, 60, 0.22); }
+.paywall-btn--primary:hover { filter: brightness(0.96); }
+.paywall-btn--ghost { background: #fff; color: #BF573C; border: 1.5px solid #EFA576; }
+.paywall-btn:focus-visible, .paywall-logout:focus-visible, .paywall-mini a:focus-visible { outline: 2px solid #EFA576; outline-offset: 2px; }
+.paywall-mini { margin: 18px 0 0; font-size: 13px; color: var(--muted); }
+.paywall-mini a { color: #BF573C; font-weight: 700; }
+.paywall-plans { max-width: 1100px; margin: 0 auto; scroll-margin-top: 16px; }
+@media (max-width: 480px) { .paywall-btn { width: 100%; } }
