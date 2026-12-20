@@ -104,7 +104,16 @@ export const awsAuth = {
     try {
       const userAttributes = { email, name: options?.data?.full_name || '' };
       if (options?.data?.whatsapp) userAttributes['custom:whatsapp'] = options.data.whatsapp;
-      await signUp({ username: email, password, options: { userAttributes } });
+      try {
+        await signUp({ username: email, password, options: { userAttributes } });
+      } catch (err) {
+        // El User Pool de Cognito no tiene el atributo custom:whatsapp — sin
+        // esto, cualquiera que escribiera su WhatsApp no podía registrarse.
+        // Reintentamos sin él para no bloquear el registro.
+        if (!userAttributes['custom:whatsapp'] || !/custom:whatsapp/i.test(err?.message || "")) throw err;
+        delete userAttributes['custom:whatsapp'];
+        await signUp({ username: email, password, options: { userAttributes } });
+      }
       return { data: {}, error: null };
     } catch (err) {
       return { data: null, error: { message: err.message } };
