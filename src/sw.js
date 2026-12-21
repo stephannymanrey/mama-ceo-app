@@ -34,6 +34,14 @@ registerRoute(
   new NetworkOnly()
 );
 
+// API (acceso, pagos, datos, IA): nunca desde caché. Un acceso "pagada" o
+// "en prueba" guardado podría dejar usar la app después de vencer; además
+// el servidor es quien decide y responde 402 si ya venció.
+registerRoute(
+  ({ url }) => url.hostname.endsWith('.execute-api.us-east-1.amazonaws.com'),
+  new NetworkOnly()
+);
+
 // Update prompt — responde SKIP_WAITING cuando la usuaria confirma la actualización
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();

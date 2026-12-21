@@ -1,0 +1,57 @@
+/* ── Aviso de prueba gratis (fijo arriba en todas las pantallas) ── */
+.trial-banner {
+  position: sticky; top: 0; z-index: 60;
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 14px;
+  padding: 8px 14px; background: #FDF0E5; color: var(--ink, #3A3742);
+  border-bottom: 1px solid #F0E2D6; font-size: 14px; line-height: 1.35; text-align: center;
+}
+.trial-banner--urgent { background: #FBE3D6; border-bottom-color: #EFA576; }
+.trial-banner-text b { color: #BF573C; }
+.trial-banner-cta {
+  border: none; border-radius: 999px; padding: 6px 14px; cursor: pointer;
+  background: linear-gradient(135deg, #EFA576, #BF573C); color: #fff;
+  font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap;
+}
+.trial-banner-cta:focus-visible { outline: 2px solid #BF573C; outline-offset: 2px; }
+
+/* ── "Ya pagué" / activación ── */
+.act-wait { margin: 22px auto 0; max-width: 460px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.act-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1.5px solid #EFA576; background: #fff; color: #BF573C; border-radius: 999px;
+  padding: 11px 20px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; text-decoration: none;
+}
+.act-btn--ghost { background: transparent; }
+.act-btn--wa { background: #25D366; border-color: #25D366; color: #fff; }
+.act-btn:focus-visible, .act-link:focus-visible { outline: 2px solid #EFA576; outline-offset: 2px; }
+.act-status { margin: 0; font-size: 14px; color: var(--ink, #3A3742); display: flex; align-items: center; gap: 8px; }
+.act-status--ok { color: #3f7d55; font-weight: 700; }
+.act-spinner {
+  width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0;
+  border: 2px solid #F0E2D6; border-top-color: #BF573C; animation: act-spin 0.8s linear infinite;
+}
+@keyframes act-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .act-spinner { animation: none; } }
+.act-help { text-align: center; font-size: 14px; color: var(--muted, #8A7F7A); }
+.act-help p { margin: 0 0 10px; }
+.act-help-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.act-link { background: none; border: none; color: #BF573C; font: inherit; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer; padding: 4px; }
+.act-form { width: 100%; display: flex; flex-direction: column; gap: 10px; text-align: left; background: #fff; border: 1px solid #F0E2D6; border-radius: 14px; padding: 14px; }
+.act-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--ink, #3A3742); }
+.act-form input { padding: 10px 12px; border: 1px solid #E8D8CB; border-radius: 10px; font: inherit; font-size: 15px; }
+.act-form input:focus { outline: 2px solid #EFA576; outline-offset: 0; border-color: transparent; }
+.act-error { margin: 0; color: #b23b2a; font-size: 13px; }
+.act-wait--compact { margin-top: 12px; }
+
+/* ── Extras de la pantalla de bloqueo ── */
+.lock-extras { max-width: 620px; margin: 32px auto 0; text-align: center; }
+.lock-extras-title { margin: 0 0 10px; font-size: 13px; font-weight: 700; color: var(--muted, #8A7F7A); text-transform: uppercase; letter-spacing: 0.12em; }
+.lock-extras-actions { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.lock-danger-link { background: none; border: none; color: #b23b2a; font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+.lock-confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; font-size: 13px; }
+.lock-confirm p { margin: 0; width: 100%; color: #b23b2a; }
+.lock-danger-btn { border: none; background: #b23b2a; color: #fff; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.lock-danger-btn:disabled { opacity: 0.6; }
+
+/* Nota de prueba en el formulario de registro */
+.auth-trial-note { margin: 6px 0 0; font-size: 13px; font-weight: 700; color: #BF573C; }

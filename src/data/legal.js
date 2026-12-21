@@ -13,7 +13,7 @@ export const terminosYCondiciones = [
   },
   {
     titulo: "4. Período de Prueba Gratuita",
-    texto: "Al crear tu cuenta recibes acceso gratuito durante catorce (14) días calendario. No se requiere tarjeta de crédito ni se realiza ningún cobro durante este período. Al vencer la prueba, el acceso a funciones premium queda suspendido hasta que actives un plan de pago. No se hacen cargos automáticos al finalizar la prueba.",
+    texto: "Al crear tu cuenta recibes acceso gratuito a Mamá CEO App durante siete (7) días calendario, una sola vez por persona (por correo electrónico). No se requiere tarjeta de crédito ni se realiza ningún cobro durante este período. Al vencer la prueba, el uso de la app queda suspendido hasta que actives un plan de pago; tu información se conserva y puedes exportarla o eliminar tu cuenta cuando quieras. No se hacen cargos automáticos al finalizar la prueba.",
   },
   {
     titulo: "5. Conductas Prohibidas",
@@ -127,7 +127,7 @@ export const garantias = [
   },
   {
     titulo: "Garantía de satisfacción",
-    texto: "Mamá CEO App ofrece un período de prueba gratuita de 14 días sin necesidad de tarjeta de crédito. Si durante ese período la app no es lo que esperabas, simplemente no actives un plan — no se te cobrará nada.\n\nPara planes pagados con garantía de satisfacción, las condiciones específicas se indicarán al momento de la compra.",
+    texto: "Mamá CEO App ofrece un período de prueba gratuita de 7 días, una vez por persona, sin necesidad de tarjeta de crédito. Si durante ese período la app no es lo que esperabas, simplemente no actives un plan — no se te cobrará nada.\n\nPara planes pagados con garantía de satisfacción, las condiciones específicas se indicarán al momento de la compra.",
   },
   {
     titulo: "Pagos no reembolsables",

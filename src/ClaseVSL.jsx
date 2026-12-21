@@ -23,7 +23,7 @@ const COUNTRY_CODES = [
   { code: "+34", label: "🇪🇸 +34" },
 ];
 
-export default function ClaseVSL({ onLogin, onTerminos, onPrivacidad, prices, hotmartLinks, hotmartLinksYear, startAtVideo = false }) {
+export default function ClaseVSL({ onLogin, onSignup, onTerminos, onPrivacidad, prices, hotmartLinks, hotmartLinksYear, startAtVideo = false }) {
   const [step, setStep] = useState(startAtVideo ? "video" : "form"); // "form" | "video"
   const [videoEnded, setVideoEnded] = useState(false);
   const [pipClosed, setPipClosed] = useState(false);
@@ -226,6 +226,7 @@ export default function ClaseVSL({ onLogin, onTerminos, onPrivacidad, prices, ho
             <div className="clase-sales-reveal">
               <Landing
                 onLogin={onLogin}
+                onSignup={onSignup}
                 onTerminos={onTerminos}
                 onPrivacidad={onPrivacidad}
                 prices={prices}

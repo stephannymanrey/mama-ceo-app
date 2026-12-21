@@ -124,7 +124,7 @@ export default function RegisterGate({ title, subtitle, ctaLabel = "Crear cuenta
         ) : (
           <form onSubmit={handleSubmit}>
             <h2 className="rg-title">{title || "Crea tu cuenta gratis"}</h2>
-            <p className="rg-subtitle">{subtitle || "Crea tu cuenta gratis, sin tarjeta de crédito."}</p>
+            <p className="rg-subtitle">{subtitle || "Crea tu cuenta gratis. Incluye 7 días gratis de Mamá CEO App, sin tarjeta."}</p>
 
             <div className="rg-mode-tabs">
               <button type="button" className={mode === "signup" ? "rg-mode-tab active" : "rg-mode-tab"} onClick={() => { setMode("signup"); setError(""); }}>Crear cuenta</button>
@@ -147,7 +147,7 @@ export default function RegisterGate({ title, subtitle, ctaLabel = "Crear cuenta
             <button className="rg-submit" type="submit" disabled={loading}>
               {loading ? "Un momento..." : mode === "signup" ? ctaLabel : "Iniciar sesión y continuar"}
             </button>
-            {mode === "signup" && <p className="rg-trial-note">✨ Cuenta gratis · Sin tarjeta de crédito</p>}
+            {mode === "signup" && <p className="rg-trial-note">✨ 7 días gratis · Sin tarjeta</p>}
           </form>
         )}
       </div>

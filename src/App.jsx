@@ -6,6 +6,10 @@ import Logo from "./Logo";
 import Studio from "./Studio";
 import Landing from "./Landing";
 import ThankYou from "./ThankYou";
+import { useServerAccess, planFromAccess, msLeft } from "./lib/access";
+import TrialBanner from "./access/TrialBanner";
+import AccessLock from "./access/AccessLock";
+import "./access/access.css";
 import PlanBuilder from "./PlanBuilder";
 import ClaseVSL from "./ClaseVSL";
 import Consultoria from "./Consultoria";
@@ -25,7 +29,6 @@ import Legal from "./Legal";
 import "./App.css";
 
 const STORAGE_KEY = "mama-ceo-app-state-v4";
-const ADMIN_EMAILS = ["ysmanrei21@gmail.com"];
 
 // Sistema de planes — límites de uso y qué plan necesita cada herramienta
 // viven en src/lib/planGating.js (fuente única, ver ese archivo).
@@ -870,7 +873,6 @@ export default function App() {
   // Se marca cuando ya se cargó el plan real de la usuaria (datos remotos +
   // activación pendiente de Hotmart). Hasta entonces no se muestra el bloqueo
   // de "elige tu plan", para no tapárselo por error a quien ya pagó.
-  const [planCheckedUserId, setPlanCheckedUserId] = useState(null);
   const [remoteStorageEnabled, setRemoteStorageEnabled] = useState(true);
   const awsActive = isAwsConfigured;
   const [businessSettings, setBusinessSettings] = useState({
@@ -1285,9 +1287,9 @@ export default function App() {
     const mpResult = params.get("mp_result");
     const mpPlan   = params.get("mp_plan");
     if (mpResult === "approved" && mpPlan) {
-      setUserPlan(mpPlan);
-      setPremiumExpiresAt(Date.now() + 31 * 24 * 60 * 60 * 1000);
-      setPaymentMessage({ type: "success", text: `¡Suscripción activada! Bienvenida al plan ${mpPlan === "mama" ? "Mamá" : mpPlan === "emprendedora" ? "Emprendedora" : "CEO"}. 🎉` });
+      // Antes esta URL activaba el plan en el navegador (cualquiera podía
+      // escribirla). Ahora el plan solo lo activa el servidor tras el pago.
+      setPaymentMessage({ type: "success", text: "Recibimos tu pago. Tu plan se activa en cuanto se confirme — si no lo ves en unos minutos, escríbenos por WhatsApp." });
       setActiveView("pricing");
       window.history.replaceState({}, "", "/");
     }
@@ -1335,19 +1337,19 @@ export default function App() {
     }
   };
 
+  // Acceso según el SERVIDOR (prueba de 7 días / pagada / vencida / admin).
+  // Se consulta al iniciar sesión, al volver a la pestaña y cada 15 min.
+  // La app ya no calcula vencimientos con el reloj del celular ni decide
+  // quién es admin por el correo del perfil.
+  const { access: serverAccess, refresh: refreshAccess } = useServerAccess(user?.id, !!user && awsActive);
   const effectivePlan = useMemo(() => {
-    const userEmail = user?.email || profileSetup?.email || "";
-    if (ADMIN_EMAILS.includes(userEmail)) return "ceo";
-    if (userPlan === "ceo" || userPlan === "emprendedora" || userPlan === "mama") {
-      if (premiumExpiresAt && Date.now() > premiumExpiresAt) return "free";
-      return userPlan;
-    }
-    if (userPlan === "premium") {
-      if (premiumExpiresAt && Date.now() > premiumExpiresAt) return "free";
-      return "ceo";
-    }
+    const fromServer = planFromAccess(serverAccess);
+    if (fromServer) return fromServer;
+    // Mientras llega la respuesta: el último plan guardado, sin mirar fechas.
+    if (userPlan === "ceo" || userPlan === "emprendedora" || userPlan === "mama") return userPlan;
+    if (userPlan === "premium") return "ceo";
     return "free";
-  }, [userPlan, premiumExpiresAt, user, profileSetup]);
+  }, [serverAccess, userPlan]);
 
   const currentLimits = getUsageLimits(effectivePlan);
 
@@ -1362,6 +1364,7 @@ export default function App() {
         body: JSON.stringify({ type, context }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 402) refreshAccess(); // la prueba/plan venció: el servidor manda
       if (!res.ok) return { error: data.error || data.message || `Error ${res.status}`, ...data };
       return data;
     } catch (err) {
@@ -1415,27 +1418,25 @@ export default function App() {
 
   // Días restantes de acceso gratis — cubre las dos poblaciones que tienen
   // un plan pagado con vencimiento: el código de acceso beta (userPlan
-  // "premium", incubadora/Academy) y la prueba normal de 14 días al
+  // "premium", incubadora/Academy) y la prueba normal de 7 días al
   // registrarse (userPlan "emprendedora"/"ceo" con premiumExpiresAt, ver
   // selectUserMode). Antes esto solo cubría al primer grupo.
+  // (Ahora: días de la prueba de 7 días o del código beta, según el servidor.)
   const trialDaysLeft = useMemo(() => {
-    const inTrial = premiumExpiresAt && ["premium", "emprendedora", "ceo", "mama"].includes(userPlan);
-    if (!inTrial) return null;
-    const days = Math.ceil((premiumExpiresAt - Date.now()) / 86400000);
-    return days > 0 ? days : 0;
-  }, [userPlan, premiumExpiresAt]);
+    if (serverAccess?.status === "trial") return serverAccess.daysLeft;
+    if (serverAccess?.status === "paid" && serverAccess.plan === "premium") {
+      const ms = msLeft(serverAccess, serverAccess.paidUntil);
+      return ms === null ? null : Math.ceil(ms / 86400000);
+    }
+    return null;
+  }, [serverAccess]);
 
-  const isTrialActive = premiumExpiresAt !== null && ["premium", "emprendedora", "ceo", "mama"].includes(userPlan);
+  const isTrialActive = serverAccess?.status === "trial";
 
   // Caso específico: activó un código de acceso (incubadora/Academy) — para
   // el aviso "Código activo" en Precios, que no debe salirle a quien solo
-  // está en su prueba normal de 14 días (nunca metió ningún código).
-  const isBetaCodeUser = userPlan === "premium" && premiumExpiresAt !== null;
-
-  // Cuando el período termina, llevar a elegir plan
-  useEffect(() => {
-    if (isTrialActive && trialDaysLeft === 0) setActiveView("pricing");
-  }, [isTrialActive, trialDaysLeft]);
+  // está en su prueba normal de 7 días (nunca metió ningún código).
+  const isBetaCodeUser = serverAccess?.status === "paid" && serverAccess.plan === "premium";
 
   const activateBetaCode = async (e) => {
     e.preventDefault();
@@ -1458,6 +1459,7 @@ export default function App() {
       }
       setUserPlan(data.userPlan);
       setPremiumExpiresAt(data.premiumExpiresAt);
+      refreshAccess();
       setShowBetaInput(false);
       setBetaCode("");
     } catch (err) {
@@ -1613,6 +1615,22 @@ export default function App() {
     setCloudReadyUserId(null);
     window.localStorage.removeItem(STORAGE_KEY);
     setUser(null);
+  };
+  // Eliminar cuenta y datos — se usa desde el perfil y desde la pantalla de
+  // planes (con la prueba vencida también se puede borrar la cuenta).
+  const deleteMyAccount = async () => {
+    try {
+      if (user && awsActive && remoteStorageEnabled) {
+        await deleteRemoteState();
+        await awsAuth.signOut();
+      }
+      window.localStorage.removeItem(STORAGE_KEY);
+      setUser(null);
+      setShowProfileModal(false);
+    } catch (err) {
+      console.error("Error eliminando cuenta:", err);
+      alert("No pudimos eliminar los datos en AWS de forma segura. No se cerró la cuenta; intenta más tarde o contáctanos en ayuda@umpacademy.co");
+    }
   };
 
   const translateError = (message) => {
@@ -1953,11 +1971,11 @@ export default function App() {
             if (!cancelled && json.pending && json.planType) {
               setUserPlan(json.planType);
               setPremiumExpiresAt(json.premiumExpiresAt);
+              refreshAccess();
             }
           } catch (err) {
             console.error("Error verificando activación pendiente de Hotmart:", err);
           }
-          if (!cancelled) setPlanCheckedUserId(user.id);
         } else {
           const storedState = loadState();
           if (!cancelled) applyLoadedState(storedState || createBlankUserState());
@@ -2056,7 +2074,7 @@ export default function App() {
       homeIncomeGoal,
       budgetCats,
       calcReinvPct,
-      userPlan: ADMIN_EMAILS.includes(user?.email || profileSetup?.email || "") ? "ceo" : userPlan,
+      userPlan,
       premiumExpiresAt,
       userMode,
       homeFocusOverride,
@@ -2071,6 +2089,12 @@ export default function App() {
         .then(() => setSyncError(""))
         .catch((err) => {
           console.error("Error guardando en la nube:", err);
+          if (err?.code === "trial_expirado") {
+            // Venció la prueba o el plan: no se guarda nada nuevo hasta activar
+            // un plan. Lo ya guardado en la nube sigue intacto.
+            refreshAccess();
+            return;
+          }
           if (err?.code === "guardado_sospechoso") {
             // El servidor rechazó el guardado a propósito porque parece un
             // vaciado accidental de todo el estado. NO deshabilitamos la nube
@@ -2719,6 +2743,7 @@ export default function App() {
     return (
       <ClaseVSL
         onLogin={() => { setAuthMode("login"); setPreAuthView("auth"); }}
+        onSignup={() => { setAuthMode("signup"); setPreAuthView("auth"); }}
         onTerminos={() => setPreAuthView("terminos")}
         onPrivacidad={() => setPreAuthView("privacidad")}
         prices={PLAN_PRICES}
@@ -2755,49 +2780,30 @@ export default function App() {
     );
   }
 
-  // ── Sin plan pago no se usa la app ──
-  // La app ya no tiene plan gratis ni prueba gratis: quien no tiene un plan
-  // activo (o se le venció) solo ve esta pantalla para elegir plan o ver la
-  // clase gratis. Sus datos no se tocan; aparecen apenas active un plan.
-  // Si la carga remota falla, planCheckedUserId nunca se marca y NO se
-  // bloquea: preferimos no dejar por fuera a una clienta que sí pagó.
+  // ── Prueba o plan vencido: pantalla de planes ──
+  // Lo decide SOLO el servidor (get-access). Si la consulta falla, no se
+  // bloquea: preferimos no dejar por fuera a una clienta que sí pagó (las
+  // Lambdas igual responden 402 a quien no tenga acceso).
   // Las mini apps gratis (/visionboard, /businessplan…) son rutas propias de
-  // arriba y no pasan por aquí. Las rutas de IA validan el plan en la Lambda.
-  const needsPaidPlan = !!user && awsActive && planCheckedUserId === user.id && effectivePlan === "free";
-  if (needsPaidPlan) {
-    const hadPlan = !!premiumExpiresAt;
+  // arriba y no pasan por aquí.
+  if (user && awsActive && serverAccess?.status === "expired") {
     return (
-      <div className="paywall-shell">
-        <header className="paywall-top">
-          <Logo width={150} />
-          <button type="button" className="paywall-logout" onClick={signOut}>Cerrar sesión</button>
-        </header>
-        <section className="paywall-hero" aria-labelledby="paywall-title">
-          <p className="paywall-kicker">{hadPlan ? "Tu plan terminó" : "Tu cuenta está lista"}</p>
-          <h1 id="paywall-title" className="paywall-title">
-            {profileSetup?.name ? `${profileSetup.name.split(" ")[0]}, ` : ""}elige tu plan para empezar 🌸
-          </h1>
-          <p className="paywall-text">
-            {hadPlan
-              ? "Todo lo que organizaste sigue guardado. Activa tu plan y lo encuentras tal como lo dejaste."
-              : "Mamá CEO organiza tu hogar y tu negocio en un solo lugar. Elige el plan que va contigo, o mira primero la clase gratis para ver cómo funciona."}
-          </p>
-          <div className="paywall-actions">
-            <a className="paywall-btn paywall-btn--primary" href="#planes">Ver los planes</a>
-            <a className="paywall-btn paywall-btn--ghost" href="/clase">▶ Ver la clase gratis</a>
-          </div>
-          <p className="paywall-mini">
-            Mientras tanto puedes usar gratis el <a href="/visionboard">Vision Board 2027</a> y el <a href="/businessplan">UMP Business Plan</a>.
-          </p>
-        </section>
-        <div id="planes" className="paywall-plans">{renderPricing()}</div>
-      </div>
+      <AccessLock
+        access={serverAccess}
+        firstName={profileSetup?.name ? profileSetup.name.split(" ")[0] : ""}
+        renderPlans={renderPricing}
+        onUnlocked={() => refreshAccess()}
+        onSignOut={signOut}
+        onExportCsv={exportMovementsToExcel}
+        onDeleteAccount={deleteMyAccount}
+      />
     );
   }
 
   if (activeView === "studio") {
     return (
       <>
+        <TrialBanner access={serverAccess} onActivate={() => setActiveView("pricing")} />
         <Studio onBack={() => setActiveView("dashboard")} brandProfile={brandProfile} onSaveBrandProfile={(data) => { setBrandProfile(data); setBrandForm(data); }} callGemini={callGemini} plan={effectivePlan} onAddToContent={addContentFromIdea} onUpdateContentGuion={updateContentGuion} onMarkRecorded={markContentRecorded} contentBoard={renderContent} />
         {confirmModal && (
           <div className="confirm-overlay" onClick={() => setConfirmModal(null)}>
@@ -2820,13 +2826,16 @@ export default function App() {
 
   if (activeView === "invoicing") {
     return (
-      <InvoicingTool
-        onBack={() => setActiveView("dashboard")}
-        clients={clients}
-        currency={currency}
-        money={money}
-        profileSetup={profileSetup}
-      />
+      <>
+        <TrialBanner access={serverAccess} onActivate={() => setActiveView("pricing")} />
+        <InvoicingTool
+          onBack={() => setActiveView("dashboard")}
+          clients={clients}
+          currency={currency}
+          money={money}
+          profileSetup={profileSetup}
+        />
+      </>
     );
   }
 
@@ -2835,6 +2844,7 @@ export default function App() {
       return (
         <Landing
           onLogin={() => { setAuthMode("login"); setPreAuthView("auth"); }}
+          onSignup={() => { setAuthMode("signup"); setPreAuthView("auth"); }}
           onTerminos={() => setPreAuthView("terminos")}
           onPrivacidad={() => setPreAuthView("privacidad")}
           prices={PLAN_PRICES}
@@ -2901,6 +2911,7 @@ export default function App() {
             <form className="auth-form" onSubmit={handleAuthSubmit}>
               <div className="auth-form-header">
                 <h2 className="auth-form-title">{authMode === "login" ? "Bienvenida de vuelta" : "Crea tu cuenta"}</h2>
+                {authMode === "signup" && <p className="auth-trial-note">🌸 7 días gratis · sin tarjeta</p>}
               </div>
               {authMode === "signup" && (
                 <label>
@@ -3018,6 +3029,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <TrialBanner access={serverAccess} onActivate={() => setActiveView("pricing")} />
       {needRefresh && (
         <div className="pwa-update-banner">
           <span>🌸 Nueva versión disponible</span>
@@ -3241,20 +3253,7 @@ export default function App() {
                 <button type="button" onClick={() => setConfirmModal({
                   msg: "¿Eliminar tu cuenta y todos tus datos? Esta acción no se puede deshacer.",
                   danger: true,
-                  onConfirm: async () => {
-                    try {
-                      if (user && awsActive && remoteStorageEnabled) {
-                        await deleteRemoteState();
-                        await awsAuth.signOut();
-                      }
-                      window.localStorage.removeItem(STORAGE_KEY);
-                      setUser(null);
-                      setShowProfileModal(false);
-                    } catch (err) {
-                      console.error("Error eliminando cuenta:", err);
-                      alert("No pudimos eliminar los datos en AWS de forma segura. No se cerró la cuenta; intenta más tarde o contáctanos en ayuda@umpacademy.co");
-                    }
-                  }
+                  onConfirm: deleteMyAccount
                 })}
                 style={{marginTop:"8px",width:"100%",padding:"12px",border:"1px solid #e05a4e",background:"#fff5f4",color:"#e05a4e",borderRadius:"8px",cursor:"pointer",fontSize:"13px",fontWeight:700}}>
                   Eliminar mi cuenta y todos mis datos
@@ -3587,48 +3586,17 @@ export default function App() {
           </div>
         )}
 
-        {/* Banner de prueba gratis — mismo aviso para ambas poblaciones con
-            plan y vencimiento activo: código beta (incubadora/Academy) y
-            prueba normal de 14 días al registrarse. */}
-        {isTrialActive && trialDaysLeft !== null && (
+        {/* Código de la incubadora / Academia por vencer (la prueba de 7 días
+            tiene su propio aviso fijo arriba: TrialBanner). */}
+        {isBetaCodeUser && trialDaysLeft !== null && trialDaysLeft <= 7 && (
           <div className="beta-banner">
-            {trialDaysLeft > 30 ? (
-              <><span>🌟</span><div>
-                <strong>Bienvenida a Mamá CEO, {profileSetup?.name || "mamá emprendedora"}</strong>
-                <p>Tienes <b>{trialDaysLeft} días</b> de acceso gratis. Si te está gustando, puedes elegir tu plan cuando quieras — no hace falta esperar al final.</p>
-                <div className="beta-banner-actions">
-                  <button className="beta-banner-btn" onClick={() => setActiveView("pricing")}>Ver planes →</button>
-                  {WHATSAPP_SUPPORT_URL && <a className="beta-banner-wa-btn" href={WHATSAPP_SUPPORT_URL} target="_blank" rel="noreferrer">💬 Únete al grupo de soporte</a>}
-                </div>
-              </div></>
-            ) : trialDaysLeft > 7 ? (
-              <><span>⏳</span><div>
-                <strong>Ya llevas un buen camino, {profileSetup?.name || "Mamá CEO"}</strong>
-                <p>Te quedan <b>{trialDaysLeft} días</b> de acceso gratis. Todo lo que organizaste aquí ya es tuyo — si la app te está sirviendo, puedes activar tu plan ya mismo, sin esperar a que se acabe.</p>
-                <div className="beta-banner-actions">
-                  <button className="beta-banner-btn" onClick={() => setActiveView("pricing")}>Ver planes →</button>
-                  {WHATSAPP_SUPPORT_URL && <a className="beta-banner-wa-btn" href={WHATSAPP_SUPPORT_URL} target="_blank" rel="noreferrer">💬 Únete al grupo de soporte</a>}
-                </div>
-              </div></>
-            ) : trialDaysLeft > 0 ? (
-              <><span>⏰</span><div>
-                <strong>Solo te quedan {trialDaysLeft} día{trialDaysLeft !== 1 ? "s" : ""} de acceso gratis</strong>
-                <p>Elige tu plan ahora para no quedarte sin acceso — tu información se queda guardada, pero necesitas un plan activo para seguir usando la app.</p>
-                <div className="beta-banner-actions">
-                  <button className="beta-banner-btn" onClick={() => setActiveView("pricing")}>Ver planes →</button>
-                  {WHATSAPP_SUPPORT_URL && <a className="beta-banner-wa-btn" href={WHATSAPP_SUPPORT_URL} target="_blank" rel="noreferrer">💬 ¿Dudas? Escríbenos por WhatsApp</a>}
-                </div>
-              </div></>
-            ) : (
-              <><span>💙</span><div>
-                <strong>Tu período de prueba terminó</strong>
-                <p>Tus datos están seguros. Activa tu plan para seguir con acceso ilimitado.</p>
-                <div className="beta-banner-actions">
-                  <button className="beta-banner-btn" onClick={() => setActiveView("pricing")}>Activar mi plan →</button>
-                  {WHATSAPP_SUPPORT_URL && <a className="beta-banner-wa-btn" href={WHATSAPP_SUPPORT_URL} target="_blank" rel="noreferrer">💬 ¿Dudas? Escríbenos por WhatsApp</a>}
-                </div>
-              </div></>
-            )}
+            <span>⏰</span><div>
+              <strong>Tu acceso con código termina en {trialDaysLeft} día{trialDaysLeft !== 1 ? "s" : ""}</strong>
+              <p>Elige tu plan para no quedarte sin acceso — tu información se queda guardada.</p>
+              <div className="beta-banner-actions">
+                <button className="beta-banner-btn" onClick={() => setActiveView("pricing")}>Ver planes →</button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -4603,7 +4571,7 @@ export default function App() {
     const hasAlerts = urgentLeads.length > 0 || (daysSincePublish !== null && daysSincePublish > 3) || urgentHomeTasks.length > 0;
 
     // ── Gating por modo / trial ──
-    const trialActive = !!premiumExpiresAt && Date.now() < premiumExpiresAt;
+    const trialActive = isTrialActive; // según el servidor
     const showNegocioPareto = trialActive || !userMode || userMode === "ambas" || userMode === "emprendedora";
     const showHogarPareto   = trialActive || !userMode || userMode === "ambas" || userMode === "mama";
 
@@ -8321,198 +8289,6 @@ export default function App() {
   }
 
   // ---- FIN renderPricing ----
-  function _renderPricingOLD_PLACEHOLDER() {
-    return (
-      <section className="panel workspace-panel">
-        <div className="section-title">
-          <h2>Planes y Precios</h2>
-          <p>Elige el plan que mejor se adapte a tu negocio</p>
-        </div>
-
-        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(320px, 1fr))",gap:"24px",maxWidth:"900px",margin:"0 auto"}}>
-          {/* Plan Gratis */}
-          <div className="card" style={{border: userPlan === "free" ? "2px solid var(--purple)" : "1px solid var(--line)",position:"relative"}}>
-            {userPlan === "free" && (
-              <div style={{position:"absolute",top:"-12px",left:"50%",transform:"translateX(-50%)",background:"var(--purple)",color:"#fff",padding:"4px 16px",borderRadius:"20px",fontSize:"12px",fontWeight:800}}>PLAN ACTUAL</div>
-            )}
-            <div style={{padding:"24px"}}>
-              <h3 style={{margin:"0 0 8px",fontSize:"24px"}}>Plan Gratis</h3>
-              <div style={{fontSize:"36px",fontWeight:800,color:"var(--purple)",lineHeight:1,marginBottom:"8px"}}>$0</div>
-              <p style={{fontSize:"14px",color:"var(--muted)",marginBottom:"24px"}}>Perfecto para empezar</p>
-              
-              <div style={{display:"grid",gap:"12px",marginBottom:"24px"}}>
-                <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                  <span style={{color:"var(--green)",fontSize:"18px"}}>?</span>
-                  <span>{getUsageLimits("free").movements} movimientos financieros/mes</span>
-                </div>
-                <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                  <span style={{color:"var(--green)",fontSize:"18px"}}>?</span>
-                  <span>{getUsageLimits("free").clients} clientes</span>
-                </div>
-                <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                  <span style={{color:"var(--green)",fontSize:"18px"}}>?</span>
-                  <span>{getUsageLimits("free").content} contenidos/mes</span>
-                </div>
-                <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                  <span style={{color:"var(--green)",fontSize:"18px"}}>?</span>
-                  <span>{getUsageLimits("free").homeTasks} tareas del hogar/mes</span>
-                </div>
-                <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                  <span style={{color:"var(--green)",fontSize:"18px"}}>?</span>
-                  <span>Sincronización en la nube</span>
-                </div>
-                <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                  <span style={{color:"var(--green)",fontSize:"18px"}}>?</span>
-                  <span>Todas las funcionalidades básicas</span>
-                </div>
-              </div>
-              
-              {userPlan === "free" ? (
-                <div style={{padding:"12px",background:"var(--purple-soft)",borderRadius:"8px",textAlign:"center",color:"var(--purple)",fontWeight:700}}>Plan actual</div>
-              ) : (
-                <button className="primary-button" onClick={() => setUserPlan("free")} style={{width:"100%"}}>Cambiar a gratis</button>
-              )}
-            </div>
-          </div>
-
-          {/* Plan Premium */}
-          <div className="card" style={{border: userPlan === "premium" ? "2px solid var(--purple)" : "2px solid var(--purple)",background:"linear-gradient(135deg, rgba(212,104,122,0.05), rgba(201,169,110,0.05))",position:"relative"}}>
-            {userPlan === "premium" && (
-              <div style={{position:"absolute",top:"-12px",left:"50%",transform:"translateX(-50%)",background:"var(--purple)",color:"#fff",padding:"4px 16px",borderRadius:"20px",fontSize:"12px",fontWeight:800}}>PLAN ACTUAL</div>
-            )}
-            <div style={{position:"absolute",top:"16px",right:"16px",background:"var(--green)",color:"#fff",padding:"4px 12px",borderRadius:"20px",fontSize:"11px",fontWeight:800}}>RECOMENDADO</div>
-            <div style={{padding:"24px"}}>
-              <h3 style={{margin:"0 0 8px",fontSize:"24px",color:"var(--purple)"}}>Plan Premium</h3>
-              <div style={{fontSize:"36px",fontWeight:800,color:"var(--purple)",lineHeight:1,marginBottom:"4px"}}>$29.900</div>
-              <p style={{fontSize:"14px",color:"var(--muted)",marginBottom:"24px"}}>COP/mes • $7.99 USD/mes</p>
-              
-              <div style={{display:"grid",gap:"12px",marginBottom:"24px"}}>
-                <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                  <span style={{color:"var(--purple)",fontSize:"18px"}}>?</span>
-                  <span><strong>Movimientos ilimitados</strong></span>
-                </div>
-                <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                  <span style={{color:"var(--purple)",fontSize:"18px"}}>?</span>
-                  <span><strong>Clientes ilimitados</strong></span>
-                </div>
-                <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                  <span style={{color:"var(--purple)",fontSize:"18px"}}>?</span>
-                  <span><strong>Contenido ilimitado</strong></span>
-                </div>
-                <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                  <span style={{color:"var(--purple)",fontSize:"18px"}}>?</span>
-                  <span><strong>Tareas ilimitadas</strong></span>
-                </div>
-                <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                  <span style={{color:"var(--purple)",fontSize:"18px"}}>?</span>
-                  <span>Sincronización en la nube</span>
-                </div>
-                <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                  <span style={{color:"var(--purple)",fontSize:"18px"}}>?</span>
-                  <span>Soporte prioritario</span>
-                </div>
-                <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                  <span style={{color:"var(--purple)",fontSize:"18px"}}>?</span>
-                  <span>Acceso anticipado a nuevas funciones</span>
-                </div>
-              </div>
-              
-              {userPlan === "premium" ? (
-                <div style={{padding:"12px",background:"var(--purple)",color:"#fff",borderRadius:"8px",textAlign:"center",fontWeight:700}}>Plan actual</div>
-              ) : (
-                <button className="primary-button" onClick={() => setUserPlan("premium")} style={{width:"100%",background:"var(--purple)",fontSize:"16px"}}>Actualizar a Premium</button>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Indicadores de uso */}
-        <div className="card" style={{maxWidth:"900px",margin:"32px auto 0",padding:"24px"}}>
-          <h3 style={{margin:"0 0 20px"}}>Tu uso actual</h3>
-          <div style={{display:"grid",gap:"16px"}}>
-            <div>
-              <div style={{display:"flex",justifyContent:"space-between",marginBottom:"8px"}}>
-                <span>Movimientos financieros</span>
-                <span><strong>{movements.length}</strong> / {userPlan === "free" ? getUsageLimits("free").movements : "8"}</span>
-              </div>
-              <Progress value={userPlan === "free" ? Math.min(Math.round((movements.length / getUsageLimits("free").movements) * 100), 100) : 0} tone={movements.length >= getUsageLimits("free").movements ? "pink" : "green"} />
-            </div>
-            <div>
-              <div style={{display:"flex",justifyContent:"space-between",marginBottom:"8px"}}>
-                <span>Clientes</span>
-                <span><strong>{clients.length}</strong> / {userPlan === "free" ? getUsageLimits("free").clients : "8"}</span>
-              </div>
-              <Progress value={userPlan === "free" ? Math.min(Math.round((clients.length / getUsageLimits("free").clients) * 100), 100) : 0} tone={clients.length >= getUsageLimits("free").clients ? "pink" : "green"} />
-            </div>
-            <div>
-              <div style={{display:"flex",justifyContent:"space-between",marginBottom:"8px"}}>
-                <span>Contenidos</span>
-                <span><strong>{contentItems.length}</strong> / {userPlan === "free" ? getUsageLimits("free").content : "8"}</span>
-              </div>
-              <Progress value={userPlan === "free" ? Math.min(Math.round((contentItems.length / getUsageLimits("free").content) * 100), 100) : 0} tone={contentItems.length >= getUsageLimits("free").content ? "pink" : "green"} />
-            </div>
-            <div>
-              <div style={{display:"flex",justifyContent:"space-between",marginBottom:"8px"}}>
-                <span>Tareas del hogar</span>
-                <span><strong>{homeTasks.length}</strong> / {userPlan === "free" ? getUsageLimits("free").homeTasks : "8"}</span>
-              </div>
-              <Progress value={userPlan === "free" ? Math.min(Math.round((homeTasks.length / getUsageLimits("free").homeTasks) * 100), 100) : 0} tone={homeTasks.length >= getUsageLimits("free").homeTasks ? "pink" : "green"} />
-            </div>
-          </div>
-        </div>
-
-        {/* FAQ */}
-        <div className="card" style={{maxWidth:"900px",margin:"24px auto 0",padding:"24px"}}>
-          <h3 style={{margin:"0 0 20px"}}>Preguntas frecuentes</h3>
-          <div style={{display:"grid",gap:"16px"}}>
-            <div>
-              <strong style={{display:"block",marginBottom:"6px"}}>¿Puedo cambiar de plan en cualquier momento?</strong>
-              <p style={{margin:0,color:"var(--muted)",lineHeight:1.6}}>Sí, puedes actualizar o cambiar tu plan cuando quieras desde esta página.</p>
-            </div>
-            <div>
-              <strong style={{display:"block",marginBottom:"6px"}}>¿Qué pasa si alcanzo el límite del plan gratis?</strong>
-              <p style={{margin:0,color:"var(--muted)",lineHeight:1.6}}>Te mostraremos una notificación invitándote a actualizar a Premium para continuar agregando más datos.</p>
-            </div>
-            <div>
-              <strong style={{display:"block",marginBottom:"6px"}}>¿Los datos se mantienen al cambiar de plan?</strong>
-              <p style={{margin:0,color:"var(--muted)",lineHeight:1.6}}>Sí, todos tus datos se mantienen intactos al cambiar entre planes.</p>
-            </div>
-            <div>
-              <strong style={{display:"block",marginBottom:"6px"}}>¿Cómo realizo el pago?</strong>
-              <p style={{margin:0,color:"var(--muted)",lineHeight:1.6}}>Próximamente integraremos Mercado Pago (Colombia) y PayPal (internacional) como pasarelas de pago seguras.</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Código beta */}
-        <div className="card" style={{maxWidth:"900px",margin:"24px auto 0",padding:"24px",border:"2px dashed var(--line)"}}>
-          <h3 style={{margin:"0 0 8px"}}>¿Tienes un código de acceso beta?</h3>
-          <p style={{margin:"0 0 16px",color:"var(--muted)",fontSize:"14px"}}>Si eres parte de la incubadora o de UMP Academy, revisa tu correo de bienvenida — tienes un código de acceso CEO gratis.</p>
-          {!showBetaInput ? (
-            <button className="primary-button" style={{padding:"10px 24px"}} onClick={() => setShowBetaInput(true)}>Tengo un código</button>
-          ) : (
-            <form onSubmit={activateBetaCode} style={{display:"grid",gridTemplateColumns:"1fr auto",gap:"10px",maxWidth:"480px"}}>
-              <input
-                placeholder="Ingresa tu código (ej: MAMACEO2026)"
-                value={betaCode}
-                onChange={(e) => setBetaCode(e.target.value)}
-                style={{minHeight:"44px",border:"1px solid var(--line)",borderRadius:"10px",padding:"0 14px",font:"inherit",fontSize:"15px"}}
-                autoFocus
-              />
-              <button className="primary-button" type="submit" disabled={betaCodeLoading} style={{padding:"0 20px"}}>{betaCodeLoading ? "Activando..." : "Activar"}</button>
-              {betaCodeError && <p style={{gridColumn:"1/-1",margin:0,color:"var(--purple)",fontSize:"13px",fontWeight:700}}>{betaCodeError}</p>}
-            </form>
-          )}
-          {isBetaCodeUser && (
-            <div style={{marginTop:"16px",padding:"12px 16px",background:"var(--green-soft)",borderRadius:"10px",color:"#1a5c3a",fontWeight:700,fontSize:"14px"}}>
-              ✅ Código activo • Plan CEO gratis por {trialDaysLeft ?? "..."} días más
-            </div>
-          )}
-        </div>
-      </section>
-    );
-  }
-
 }
 
 function SystemsDonut({ tasks }) {
@@ -8836,7 +8612,7 @@ function DonutFocusChart({ logs }) {
           <p style={{lineHeight:1.7,marginBottom:"16px"}}>Para utilizar Mamá CEO App debes crear una cuenta con información precisa y completa. Eres responsable de mantener la confidencialidad de tu contraseña y de todas las actividades bajo tu cuenta. Al registrarte puedes proporcionar voluntariamente tu número de WhatsApp para recibir seguimiento personalizado durante tu prueba gratuita.</p>
 
           <h3 style={{marginTop:"24px",marginBottom:"12px",fontSize:"18px"}}>4. Período de Prueba Gratuita</h3>
-          <p style={{lineHeight:1.7,marginBottom:"16px"}}>Al crear tu cuenta recibes acceso gratuito durante catorce (14) días calendario. No se requiere tarjeta de crédito ni se realiza ningún cobro durante este período. Al vencer la prueba, el acceso a funciones premium queda suspendido hasta que actives un plan de pago. No se hacen cargos automáticos al finalizar la prueba.</p>
+          <p style={{lineHeight:1.7,marginBottom:"16px"}}>Al crear tu cuenta recibes acceso gratuito a Mamá CEO App durante siete (7) días calendario, una sola vez por persona (por correo electrónico). No se requiere tarjeta de crédito ni se realiza ningún cobro durante este período. Al vencer la prueba, el uso de la app queda suspendido hasta que actives un plan de pago; tu información se conserva y puedes exportarla o eliminar tu cuenta cuando quieras. No se hacen cargos automáticos al finalizar la prueba.</p>
 
           <h3 style={{marginTop:"24px",marginBottom:"12px",fontSize:"18px"}}>5. Conductas Prohibidas</h3>
           <p style={{lineHeight:1.7,marginBottom:"8px"}}>Mamá CEO App es una herramienta de organización y gestión empresarial. Las siguientes conductas están expresamente prohibidas:</p>

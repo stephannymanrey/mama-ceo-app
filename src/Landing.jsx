@@ -80,7 +80,7 @@ const FAQS = [
   },
 ];
 
-export default function Landing({ onLogin, onTerminos, onPrivacidad, prices, hotmartLinks, hotmartLinksYear }) {
+export default function Landing({ onLogin, onSignup, onTerminos, onPrivacidad, prices, hotmartLinks, hotmartLinksYear }) {
   const [isYearly, setIsYearly] = useState(false);
   const [openFaq, setOpenFaq] = useState(null);
   const [imgError, setImgError] = useState(false);
@@ -180,11 +180,16 @@ export default function Landing({ onLogin, onTerminos, onPrivacidad, prices, hot
             <button className="lbtn-hero" onClick={() => { trackEvent("cta_click", { location: "hero" }); scrollTo("precios"); }}>
               Empieza ahora
             </button>
+            {onSignup && (
+              <button type="button" className="landing-hero-secondary landing-hero-trial" onClick={() => { trackEvent("cta_click", { location: "hero_trial" }); onSignup(); }}>
+                Pruébala 7 días gratis · sin tarjeta →
+              </button>
+            )}
             <a className="landing-hero-secondary" href="/clase" onClick={() => trackEvent("cta_click", { location: "hero_secondary" })}>
               ¿Prefieres verlo primero? Mira la clase gratis →
             </a>
           </div>
-          <p className="landing-hero-trust">🛡️ Garantía de 7 días · Cancela cuando quieras · Datos seguros</p>
+          <p className="landing-hero-trust">🌸 7 días gratis · sin tarjeta · 🛡️ Garantía de 7 días al pagar · Cancela cuando quieras</p>
         </div>
 
         {/* VISUAL HERO
@@ -490,6 +495,14 @@ export default function Landing({ onLogin, onTerminos, onPrivacidad, prices, hot
           </div>
 
           <p className="landing-guarantee-badge">🛡️ Garantía de 7 días — si no es para ti, te devolvemos tu dinero.</p>
+          {onSignup && (
+            <p className="landing-trial-line">
+              ¿Aún no te decides?{" "}
+              <button type="button" className="landing-trial-link" onClick={() => { trackEvent("cta_click", { location: "pricing_trial" }); onSignup(); }}>
+                Pruébala 7 días gratis, sin tarjeta →
+              </button>
+            </p>
+          )}
 
           <p className="landing-pricing-note">
             ¿Ya tienes cuenta?{" "}

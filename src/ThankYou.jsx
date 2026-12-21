@@ -1,5 +1,8 @@
+import { useState } from "react";
 import Logo from "./Logo";
+import ActivationWaiter from "./access/ActivationWaiter";
 import "./ThankYou.css";
+import "./access/access.css";
 
 const PLAN_NAMES = { mama: "Mamá", emprendedora: "Emprendedora", ceo: "CEO" };
 const WHATSAPP_URL = "https://wa.me/573181751966?text=Hola%21+Acabo+de+comprar+Mam%C3%A1+CEO+App+y+necesito+ayuda+para+activar+mi+cuenta";
@@ -10,11 +13,13 @@ const WHATSAPP_URL = "https://wa.me/573181751966?text=Hola%21+Acabo+de+comprar+M
  * iniciada. El botón de "Crear mi cuenta" entra al flujo normal de registro
  * de App.jsx vía onCreateAccount; la activación del plan es automática
  * (check-pending-hotmart) en cuanto inicia sesión con el mismo correo del
- * pago — no depende de nada de esta página.
+ * pago. Con sesión iniciada, esta página pregunta al servidor cada pocos
+ * segundos (hasta 2 min) y avisa apenas el plan queda activo.
  */
 export default function ThankYou({ isLoggedIn, onCreateAccount, onLogin, onGoToApp }) {
   const params = new URLSearchParams(window.location.search);
-  const planName = PLAN_NAMES[params.get("plan")] || null;
+  const [activePlan, setActivePlan] = useState(null);
+  const planName = PLAN_NAMES[activePlan || params.get("plan")] || null;
 
   return (
     <div className="ty-wrap">
@@ -29,10 +34,8 @@ export default function ThankYou({ isLoggedIn, onCreateAccount, onLogin, onGoToA
 
         {isLoggedIn ? (
           <div className="ty-steps">
-            <p className="ty-sub" style={{ marginBottom: 20 }}>
-              Como ya tienes sesión iniciada, tu plan {planName || "nuevo"} debería estar activo — si acabas de pagar, puede tardar unos segundos.
-            </p>
-            <div className="ty-step ty-step--warn">
+            <ActivationWaiter autoStart compact onActivated={(a) => setActivePlan(a.plan)} />
+            <div className="ty-step ty-step--warn" style={{ marginTop: 20 }}>
               <span className="ty-step-num">⚠️</span>
               <div>
                 <strong>¿Pagaste con un correo distinto al de esta sesión?</strong>

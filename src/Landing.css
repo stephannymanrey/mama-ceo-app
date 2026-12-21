@@ -1023,3 +1023,15 @@ a.lcons-btn { display: inline-block; text-decoration: none; flex-shrink: 0; }
 @media (max-width: 600px) {
   .ltst-grid { grid-template-columns: 1fr; }
 }
+
+/* Prueba gratis de 7 días (botón del hero y línea bajo los precios) */
+.landing-hero-trial {
+  background: none; border: none; padding: 0; cursor: pointer; font-family: inherit;
+}
+.landing-trial-line { text-align: center; margin: 14px auto 0; font-size: 14px; color: #777; }
+.landing-trial-link {
+  background: none; border: none; padding: 0; cursor: pointer; font: inherit; font-weight: 700;
+  color: var(--l-brand-dark); text-decoration: underline; text-underline-offset: 3px;
+}
+.landing-trial-link:hover, .landing-hero-trial:hover { color: var(--l-brand); }
+.landing-trial-link:focus-visible, .landing-hero-trial:focus-visible { outline: 2px solid var(--l-brand); outline-offset: 3px; }
