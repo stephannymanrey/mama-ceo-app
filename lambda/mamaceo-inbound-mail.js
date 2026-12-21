@@ -20,6 +20,7 @@ import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
 import { simpleParser } from "mailparser";
 import { checkAndIncrUserDailyLimit } from "./_shared/rateLimit.mjs";
 import { isNonEmptyString, isPositiveNumber } from "./_shared/validate.mjs";
+import { computeAccess, sdkStore, accessConfig } from "./_shared/access.mjs";
 
 const s3 = new S3Client({ region: process.env.AWS_REGION || "us-east-1" });
 const dynamo = new DynamoDBClient({ region: process.env.AWS_REGION || "us-east-1" });
@@ -122,6 +123,12 @@ export const handler = async (event) => {
 
       const userId = await resolveUserId(token);
       if (!userId) { console.warn("Token no asociado a ninguna usuaria:", token); continue; }
+
+      // Sin prueba ni plan vigente no se procesa (cada correo cuesta una llamada a la IA).
+      // Aquí no hay token de la usuaria, así que solo se LEE el acceso (nunca se inicia una prueba).
+      const accessStore = sdkStore(dynamo, { GetItemCommand, PutItemCommand }, process.env.USER_STATES_TABLE || "user_states");
+      const access = computeAccess(await accessStore.getItem(userId), Date.now(), accessConfig());
+      if (access.status === "expired") { console.log("Acceso vencido, correo no procesado para", userId); continue; }
 
       const withinLimit = await checkAndIncrUserDailyLimit(dynamo, RATE_LIMIT_TABLE, userId, "inbound-mail", EMAILS_PER_USER_PER_DAY);
       if (!withinLimit) { console.warn("Límite diario de correos alcanzado para", userId); continue; }

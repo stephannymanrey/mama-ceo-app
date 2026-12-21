@@ -5,10 +5,11 @@
  * Deploy: subir como .zip con este archivo renombrado a index.mjs +
  * la carpeta _shared/ al lado (ver lambda/README.md).
  */
-import { DynamoDBClient, GetItemCommand, UpdateItemCommand, DeleteItemCommand } from "@aws-sdk/client-dynamodb";
+import { DynamoDBClient, GetItemCommand, UpdateItemCommand, DeleteItemCommand, PutItemCommand } from "@aws-sdk/client-dynamodb";
 import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
 import { respond } from "./_shared/respond.mjs";
 import { getMethod, getUserId } from "./_shared/auth.mjs";
+import { getAccess, hasAccess, sdkStore, identityFromClaims, EXPIRED_BODY } from "./_shared/access.mjs";
 
 // Espejo de USAGE_LIMITS en src/lib/planGating.js — el candado real de
 // "cuántas clientas/movimientos caben en tu plan" vive aquí, no en la app.
@@ -27,6 +28,7 @@ function itemLimitsFor(plan) {
 const dynamo = new DynamoDBClient({ region: "us-east-1" });
 const TABLE = process.env.TABLE_NAME || "user_states";
 const METHODS = "GET,POST,DELETE,OPTIONS";
+const accessStore = sdkStore(dynamo, { GetItemCommand, UpdateItemCommand, PutItemCommand }, TABLE);
 
 // Las secciones que más le duelen a una usuaria si desaparecen de golpe
 // (finanzas, clientes, tareas, contenido, metas). Si TODAS estas quedan en
@@ -112,6 +114,13 @@ export const handler = async (event) => {
         return respond(200, { ok: true }, event, METHODS);
       }
 
+      // Con la prueba vencida (y sin plan) no se guardan datos nuevos. Leer,
+      // exportar (GET) y borrar la cuenta (DELETE) siguen permitidos siempre.
+      const access = await getAccess(accessStore, userId, { identity: identityFromClaims(event) });
+      if (!hasAccess(access)) {
+        return respond(402, { ...EXPIRED_BODY, access }, event, METHODS);
+      }
+
       if (!body.data || typeof body.data !== "object" || Array.isArray(body.data) || Object.keys(body.data).length === 0) {
         return respond(400, { error: "data inválido o vacío" }, event, METHODS);
       }
@@ -119,7 +128,9 @@ export const handler = async (event) => {
       // solo mamaceo-payments / mamaceo-admin-actions pueden escribirlos (tras un pago real).
       // Si el cliente los incluye en su guardado normal de estado, se descartan aquí para
       // que nadie pueda auto-otorgarse premium editando el payload.
-      const { userPlan, premiumExpiresAt, ...safeData } = body.data;
+      // Lo mismo para los atributos de la prueba: los escribe solo el servidor.
+      // eslint-disable-next-line no-unused-vars
+      const { userPlan, premiumExpiresAt, trialStartedAt, trialEndsAt, trialDenied, ...safeData } = body.data;
 
       // Traer el estado actual SOLO para comparar (nunca se vuelve a escribir
       // una copia de esto — el respaldo real ya lo da Point-in-Time Recovery
@@ -127,7 +138,8 @@ export const handler = async (event) => {
       // registro ni cambia lo que se guarda; si falla, seguimos sin bloquear
       // el guardado (mejor guardar sin la validación que no guardar nada).
       let previousData = null;
-      let currentPlan = "free";
+      // Plan efectivo según el servidor (en prueba: el plan de prueba).
+      const currentPlan = access.plan || "free";
       try {
         const existing = await dynamo.send(
           new GetItemCommand({ TableName: TABLE, Key: marshall({ user_id: userId }) })
@@ -135,7 +147,6 @@ export const handler = async (event) => {
         if (existing.Item) {
           const item = unmarshall(existing.Item);
           previousData = item.data ?? null;
-          currentPlan = item.userPlan || "free";
         }
       } catch (err) {
         console.warn("[mamaceo-user-data] No se pudo leer el estado anterior:", err.message);

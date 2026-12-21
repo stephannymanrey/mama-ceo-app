@@ -8,12 +8,13 @@
  * separada a propósito porque esa la dispara S3/SES, no un usuario, y por
  * lo tanto tiene un modelo de confianza distinto (ver ese archivo).
  */
-import { DynamoDBClient, GetItemCommand, PutItemCommand, QueryCommand, DeleteItemCommand } from "@aws-sdk/client-dynamodb";
+import { DynamoDBClient, GetItemCommand, PutItemCommand, QueryCommand, DeleteItemCommand, UpdateItemCommand } from "@aws-sdk/client-dynamodb";
 import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
 import { respond } from "./_shared/respond.mjs";
 import { getMethod, getUserId } from "./_shared/auth.mjs";
 import { randomToken } from "./_shared/token.mjs";
 import { isNonEmptyString } from "./_shared/validate.mjs";
+import { getAccess, hasAccess, sdkStore, identityFromClaims, EXPIRED_BODY } from "./_shared/access.mjs";
 
 const dynamo = new DynamoDBClient({ region: process.env.AWS_REGION || "us-east-1" });
 const TOKENS_TABLE = process.env.TOKENS_TABLE || "mamaceo_inbound_tokens";
@@ -48,6 +49,11 @@ export const handler = async (event) => {
   try {
     // ── Obtener (o crear) la dirección única de sincronización ───────────
     if (action === "get-my-address") {
+      // Activar el reenvío de correos es usar la app: requiere prueba o plan vigente.
+      // (Ver/descartar pendientes sigue permitido; confirmar guarda vía user-data, que también valida.)
+      const accessStore = sdkStore(dynamo, { GetItemCommand, UpdateItemCommand, PutItemCommand }, process.env.USER_STATES_TABLE || "user_states");
+      const access = await getAccess(accessStore, userId, { identity: identityFromClaims(event) });
+      if (!hasAccess(access)) return respond(402, { ...EXPIRED_BODY, access }, event, METHODS);
       let token = await findExistingToken(userId);
       if (!token) {
         token = randomToken();

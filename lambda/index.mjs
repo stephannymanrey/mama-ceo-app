@@ -5,6 +5,9 @@
  * Sin dependencias externas — usa fetch nativo + AWS SigV4 manual para DynamoDB.
  */
 import { createHmac, createHash } from "node:crypto";
+// access.mjs no tiene dependencias: en la consola se agrega como archivo
+// _shared/access.mjs junto a este index.mjs (ver docs/AWS-CAMBIOS.md).
+import { getAccess, hasAccess, rawStore, identityFromClaims, checkTrialAi, accessConfig, EXPIRED_BODY, TRIAL_AI_BODY } from "./_shared/access.mjs";
 
 const TABLE         = process.env.TABLE_NAME      || "user_states";
 const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY;
@@ -120,22 +123,27 @@ function monthKey() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-async function getUserPlanAndUsage(userId) {
+// El plan sale SIEMPRE de getAccess (atributos de primer nivel + reloj del
+// servidor). Antes se leía primero data.userPlan — que escribe la usuaria —
+// así que cualquiera podía darse "ceo" guardando ese campo en su estado.
+const accessStore = rawStore(dynamoCall, TABLE);
+async function getAccessFor(userId, event) {
+  return getAccess(accessStore, userId, { identity: identityFromClaims(event) });
+}
+function effectivePlan(access) {
+  return access.status === "admin" ? "ceo" : (access.plan || "free");
+}
+
+async function getUsage(userId) {
   try {
     const r = await dynamoCall("GetItem", {
       TableName: TABLE,
       Key: { user_id: { S: userId } },
+      ProjectionExpression: "ai_usage",
     });
-    if (!r.Item) return { plan: "free", usage: {} };
-    const item = unmarshal(r.Item);
-    let plan = "free";
-    try {
-      const appData = typeof item.data === "string" ? JSON.parse(item.data) : (item.data || {});
-      plan = appData.userPlan || item.userPlan || "free";
-    } catch { /* free por defecto */ }
-    return { plan, usage: item.ai_usage || {} };
+    return r.Item ? (unmarshal(r.Item).ai_usage || {}) : {};
   } catch {
-    return { plan: "free", usage: {} };
+    return {};
   }
 }
 
@@ -459,6 +467,41 @@ Reglas:
 
 Responde SOLO JSON válido, sin texto extra, sin markdown:
 {"titulo":"...","promesa":"...","secciones":["sec1","sec2","sec3","sec4","sec5"]}`;
+  }
+
+  if (type === "followup") {
+    // Mensajes de seguimiento del pipeline de clientas (antes solo existía en mamaceo-gemini.js).
+    const clip = (v, n) => String(v ?? "").slice(0, n);
+    ctx = { ...ctx, nombre: clip(ctx.nombre, 80), negocio: clip(ctx.negocio, 160), etapa: clip(ctx.etapa, 40), notas: clip(ctx.notas, 1500) };
+    const etapaLabel = {
+      "Lead frio": "un lead frío, apenas se están conociendo",
+      "Lead tibio": "un lead tibio que ya mostró interés real",
+      "Lead caliente": "un lead caliente, muy cerca de decidir",
+      "Venta ganada": "una clienta que ya le compró — esto es seguimiento postventa",
+    }[ctx.etapa] || "un lead";
+
+    return `Eres una mamá emprendedora de LatAm escribiéndole un mensaje de WhatsApp de seguimiento a una clienta suya.
+
+Datos de la clienta:
+- Nombre: ${ctx.nombre}
+- Negocio/servicio que le interesa: ${ctx.negocio || "su servicio"}
+- Etapa: ${ctx.etapa} (${etapaLabel})
+- Días sin contacto: ${ctx.diasSinContacto ?? "varios"}
+${ctx.notas ? `- Notas de la última conversación: ${ctx.notas}` : ""}
+
+${DIALECTO}
+
+Escribe UN mensaje de WhatsApp corto (máximo 45 palabras) para retomar el contacto.
+
+Reglas:
+- Cálido y directo, como si se lo escribiera a una conocida — no suena a plantilla de ventas
+- Si hay notas de la conversación anterior, haz referencia concreta a eso; si no hay notas, no inventes detalles
+- Máximo 1 emoji
+- No firmes con ningún nombre al final
+- Termina invitando a responder (una pregunta abierta o una propuesta concreta)
+
+Responde SOLO JSON válido, sin texto extra:
+{"mensaje":"..."}`;
   }
 
   if (type === "reproposito") {
@@ -1109,13 +1152,13 @@ No uses script, image, foreignObject, style con @import ni enlaces. Máximo 80 e
 // ─── Handler: Extraer fragmentos virales para Reels ───────────────────────
 // Ruta autenticada (ver dispatch en handler): cuenta contra el límite mensual
 // de generaciones de IA del plan real de la usuaria, igual que guion/hooks/ideas.
-async function handleExtractReels(body, event, userId) {
+async function handleExtractReels(body, event, userId, plan) {
   if (!ANTHROPIC_KEY) return respond(500, { error: "API key no configurada" }, event);
   const { transcription, duration } = body;
   if (!transcription?.trim()) return respond(400, { error: "Falta transcripción" }, event);
   if (transcription.length > MAX_TRANSCRIPT_LEN) return respond(400, { error: "Transcripción demasiado larga" }, event);
 
-  const { plan, usage } = await getUserPlanAndUsage(userId);
+  const usage = await getUsage(userId);
   const mk = monthKey();
   const currentCount = usage[mk] || 0;
   const limit = PLAN_LIMITS[plan] || PLAN_LIMITS.free;
@@ -1189,13 +1232,13 @@ Responde SOLO JSON válido, sin texto extra, sin markdown:
 // ubicar fragmentos de 15-60s), acá se necesita un timestamp por CADA
 // palabra — las muletillas duran menos de un segundo, así que un timestamp
 // disperso no alcanza para ubicarlas con precisión.
-async function handleDetectFillers(body, event, userId) {
+async function handleDetectFillers(body, event, userId, plan) {
   if (!ANTHROPIC_KEY) return respond(500, { error: "API key no configurada" }, event);
   const { transcription, duration } = body;
   if (!transcription?.trim()) return respond(400, { error: "Falta transcripción" }, event);
   if (transcription.length > MAX_TRANSCRIPT_LEN) return respond(400, { error: "Transcripción demasiado larga" }, event);
 
-  const { plan, usage } = await getUserPlanAndUsage(userId);
+  const usage = await getUsage(userId);
   const mk = monthKey();
   const currentCount = usage[mk] || 0;
   const limit = PLAN_LIMITS[plan] || PLAN_LIMITS.free;
@@ -1287,14 +1330,30 @@ export const handler = async (event) => {
   // público de plan de negocio, sin cuenta), extractReels se usa desde el
   // editor de video con sesión iniciada — cuenta contra el límite mensual
   // real del plan de la usuaria en vez de un tope genérico compartido.
+  // Vision Board es mini app gratis para toda cuenta registrada (tiene su
+  // propio tope de 3 al día), así que no depende de la prueba ni del plan.
+  if (body.type === "visionIllustration") {
+    return handleVisionIllustration(body, event, userId);
+  }
+
+  // Todo lo demás es la app: requiere prueba o plan vigente (402 si venció).
+  let access;
+  try { access = await getAccessFor(userId, event); }
+  catch (err) {
+    console.error("getAccess error:", err.message);
+    return respond(503, { error: "No pudimos revisar tu acceso. Intenta de nuevo." }, event);
+  }
+  if (!hasAccess(access)) return respond(402, { ...EXPIRED_BODY, access }, event);
+  const plan = effectivePlan(access);
+
   if (body.type === "extractReels" || body.type === "detectFillers") {
-    const { plan: reelcutPlan } = await getUserPlanAndUsage(userId);
-    if (!planMeetsMinimum(reelcutPlan, STUDIO_MIN_PLAN)) {
-      return respond(403, { error: "plan_insuficiente", message: "ReelCut es exclusivo del plan Emprendedora en adelante.", requiredPlan: STUDIO_MIN_PLAN, plan: reelcutPlan }, event);
+    if (!planMeetsMinimum(plan, STUDIO_MIN_PLAN)) {
+      return respond(403, { error: "plan_insuficiente", message: "ReelCut es exclusivo del plan Emprendedora en adelante.", requiredPlan: STUDIO_MIN_PLAN, plan }, event);
     }
+    if (!(await checkTrialAi(accessStore, userId, access, accessConfig()))) return respond(429, TRIAL_AI_BODY, event);
     return body.type === "extractReels"
-      ? handleExtractReels(body, event, userId)
-      : handleDetectFillers(body, event, userId);
+      ? handleExtractReels(body, event, userId, plan)
+      : handleDetectFillers(body, event, userId, plan);
   }
 
   // Descarga mental / dictado a Abi — disponible en todos los planes,
@@ -1305,19 +1364,16 @@ export const handler = async (event) => {
   if (body.type === "parseFinance") {
     return handleParseFinance(body, event, userId);
   }
-  if (body.type === "visionIllustration") {
-    return handleVisionIllustration(body, event, userId);
-  }
 
   const { type, context } = body;
   if (!type || !context) return respond(400, { error: "Faltan campos: type, context" }, event);
-  if (!["guion", "hooks", "ideas", "leadmagnet", "reproposito"].includes(type)) return respond(400, { error: "Tipo no soportado" }, event);
+  if (!["guion", "hooks", "ideas", "leadmagnet", "reproposito", "followup"].includes(type)) return respond(400, { error: "Tipo no soportado" }, event);
   if (!ANTHROPIC_KEY) return respond(500, { error: "API key no configurada" }, event);
 
-  const { plan, usage } = await getUserPlanAndUsage(userId);
   if (!planMeetsMinimum(plan, STUDIO_MIN_PLAN)) {
     return respond(403, { error: "plan_insuficiente", message: "Studio es exclusivo del plan Emprendedora en adelante.", requiredPlan: STUDIO_MIN_PLAN, plan }, event);
   }
+  const usage = await getUsage(userId);
   const mk = monthKey();
   const currentCount = usage[mk] || 0;
   const limit = PLAN_LIMITS[plan] || PLAN_LIMITS.free;
@@ -1331,6 +1387,8 @@ export const handler = async (event) => {
       message: `Llegaste al límite de ${limit} generaciones este mes.`,
     }, event);
   }
+  // En la prueba gratis hay además un tope total (TRIAL_AI_LIMIT).
+  if (!(await checkTrialAi(accessStore, userId, access, accessConfig()))) return respond(429, TRIAL_AI_BODY, event);
 
   const prompt = buildPrompt(type, context);
   let maxTokens = 4096;

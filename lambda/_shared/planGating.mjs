@@ -28,13 +28,9 @@ export async function getUserPlan(dynamo, userId, tableName = process.env.USER_S
     }));
     if (!result.Item) return "free";
     const item = unmarshall(result.Item);
-    if (item.userPlan) return item.userPlan;
-    try {
-      const data = typeof item.data === "string" ? JSON.parse(item.data) : item.data;
-      return data?.userPlan || "free";
-    } catch {
-      return "free";
-    }
+    // Nunca leer data.userPlan: ese blob lo escribe la usuaria. Para saber si
+    // puede usar la app, usar getAccess de access.mjs (incluye vencimiento).
+    return item.userPlan || "free";
   } catch {
     return "free";
   }

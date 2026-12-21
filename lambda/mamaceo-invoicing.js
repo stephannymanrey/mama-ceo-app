@@ -17,13 +17,17 @@ import { respond } from "./_shared/respond.mjs";
 import { getMethod, getUserId } from "./_shared/auth.mjs";
 import { checkAndIncrUserDailyLimit } from "./_shared/rateLimit.mjs";
 import { isNonEmptyString, isPositiveNumber, isPlainObject, clampString } from "./_shared/validate.mjs";
-import { getUserPlan, planMeetsMinimum } from "./_shared/planGating.mjs";
+import { planMeetsMinimum } from "./_shared/planGating.mjs";
+import { getAccess, hasAccess, sdkStore, identityFromClaims, EXPIRED_BODY } from "./_shared/access.mjs";
 
 const MIN_PLAN = "ceo";
 
 const dynamo = new DynamoDBClient({ region: process.env.AWS_REGION || "us-east-1" });
 const TABLE = process.env.DYNAMODB_TABLE || "mamaceo_invoicing";
 const METHODS = "POST,OPTIONS";
+// El acceso (prueba/plan) vive en user_states, no en la tabla de cotizaciones.
+const accessStore = sdkStore(dynamo, { GetItemCommand, UpdateItemCommand, PutItemCommand }, process.env.USER_STATES_TABLE || "user_states");
+const READ_ONLY_ACTIONS = ["list", "get-settings"];
 
 const MAX_ITEMS = 200;
 const CREATE_DAILY_LIMIT = 50; // tope generoso para uso real, bajo para frenar un script con bug/abuso
@@ -99,14 +103,19 @@ export const handler = async (event) => {
   const userId = getUserId(event);
   if (!userId) return respond(401, { error: "No autorizada" }, event, METHODS);
 
-  const userPlan = await getUserPlan(dynamo, userId);
-  if (!planMeetsMinimum(userPlan, MIN_PLAN)) {
-    return respond(403, { error: "plan_insuficiente", message: "Cotizaciones es exclusivo del plan CEO.", requiredPlan: MIN_PLAN, plan: userPlan }, event, METHODS);
-  }
-
   let body = {};
   try { body = JSON.parse(event.body || "{}"); } catch { return respond(400, { error: "Body inválido" }, event, METHODS); }
   const action = body.action;
+
+  // Acceso real desde el servidor. Con la prueba/plan vencido puede seguir
+  // VIENDO sus cotizaciones (son sus datos), pero no crear ni editar.
+  const access = await getAccess(accessStore, userId, { identity: identityFromClaims(event) });
+  const readOnly = READ_ONLY_ACTIONS.includes(action);
+  if (!hasAccess(access)) {
+    if (!readOnly) return respond(402, { ...EXPIRED_BODY, access }, event, METHODS);
+  } else if (access.status !== "admin" && !planMeetsMinimum(access.plan, MIN_PLAN)) {
+    return respond(403, { error: "plan_insuficiente", message: "Cotizaciones es exclusivo del plan CEO.", requiredPlan: MIN_PLAN, plan: access.plan }, event, METHODS);
+  }
 
   try {
     // ── Listar documentos de la usuaria ───────────────────────────────────
