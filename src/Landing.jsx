@@ -2,56 +2,17 @@ import { useState, useEffect, useRef } from "react";
 import Logo from "./Logo";
 import "./Landing.css";
 import { trackEvent } from "./analytics";
+import { PLAN_BENEFITS, PLAN_IDS } from "./data/planBenefits";
 
-const PLANS = [
-  {
-    id: "mama",
-    name: "Mamá",
-    emoji: "🏠",
-    tagline: "Para empezar a organizar",
-    features: [
-      "Organización del hogar completa",
-      "Calendario y citas familiares",
-      "Presupuesto del hogar",
-      "Check-in de bienestar diario",
-      "Recordatorios push con tus citas y tareas",
-      "30 movimientos financieros al mes",
-    ],
-    highlight: false,
-  },
-  {
-    id: "emprendedora",
-    name: "Emprendedora",
-    emoji: "🚀",
-    tagline: "El más popular",
-    features: [
-      "Todo lo del plan Mamá",
-      "Hasta 50 clientes con pipeline",
-      "100 movimientos financieros al mes",
-      "Studio IA: guiones, hooks e ideas",
-      "Teleprompter para grabar tus guiones",
-      "Cortador automático de video ReelCut",
-      "Seguimiento de clientas con mensajes sugeridos por IA",
-      "Análisis Pareto de negocio",
-    ],
-    highlight: true,
-  },
-  {
-    id: "ceo",
-    name: "CEO",
-    emoji: "👑",
-    tagline: "Sin límites",
-    features: [
-      "Todo lo del plan Emprendedora",
-      "Clientes y movimientos ilimitados",
-      "Equipo de trabajo inteligente ilimitado",
-      "Cotizaciones con tu logo en PDF",
-      "Generador de Business Plan",
-      "Seguimiento de clientas con mensajes de ventas",
-    ],
-    highlight: false,
-  },
-];
+// Beneficios desde la fuente única (src/data/planBenefits.js).
+const PLANS = PLAN_IDS.map((id) => ({
+  id,
+  name: PLAN_BENEFITS[id].name,
+  emoji: PLAN_BENEFITS[id].emoji,
+  tagline: PLAN_BENEFITS[id].tagline,
+  features: PLAN_BENEFITS[id].features,
+  highlight: id === "emprendedora",
+}));
 
 const FAQS = [
   {

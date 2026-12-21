@@ -7,6 +7,7 @@ import Studio from "./Studio";
 import Landing from "./Landing";
 import ThankYou from "./ThankYou";
 import { useServerAccess, planFromAccess, msLeft } from "./lib/access";
+import { PLAN_BENEFITS, PLAN_IDS, nextPlanFor } from "./data/planBenefits";
 import TrialBanner from "./access/TrialBanner";
 import AccessLock from "./access/AccessLock";
 import "./access/access.css";
@@ -3155,7 +3156,7 @@ export default function App() {
                     {[
                       { mode: "mama",         icon: "🌸", label: "Solo organizarme", plan: "mama",         planLabel: "Plan Mamá" },
                       { mode: "emprendedora", icon: "💼", label: "Solo mi negocio",  plan: "emprendedora", planLabel: "Plan Emprendedora" },
-                      { mode: "ambas",        icon: "✨", label: "Hogar y negocio",  plan: "ceo",          planLabel: "Plan CEO" },
+                      { mode: "ambas",        icon: "✨", label: "Hogar y negocio",  plan: "emprendedora", planLabel: "Plan Emprendedora" },
                     ].map(({ mode, icon, label, plan, planLabel }) => {
                       const needsUpgrade = !planMeetsMinimum(effectivePlan, plan);
                       return (
@@ -3287,40 +3288,31 @@ export default function App() {
             </div>
             <div style={{padding:"24px"}}>
               <div style={{background:"linear-gradient(135deg, rgba(212,104,122,0.1), rgba(201,169,110,0.1))",border:"2px solid var(--purple)",borderRadius:"16px",padding:"24px",marginBottom:"20px"}}>
-                <h3 style={{margin:"0 0 16px",fontSize:"20px",color:"var(--purple)"}}>Plan Premium</h3>
-                <div style={{display:"grid",gap:"12px",marginBottom:"16px"}}>
-                  <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                    <span style={{fontSize:"20px"}}>✅</span>
-                    <span>Movimientos financieros ilimitados</span>
-                  </div>
-                  <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                    <span style={{fontSize:"20px"}}>✅</span>
-                    <span>Clientes ilimitados</span>
-                  </div>
-                  <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                    <span style={{fontSize:"20px"}}>✅</span>
-                    <span>Contenido ilimitado</span>
-                  </div>
-                  <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                    <span style={{fontSize:"20px"}}>✅</span>
-                    <span>Tareas del hogar ilimitadas</span>
-                  </div>
-                  <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                    <span style={{fontSize:"20px"}}>✅</span>
-                    <span>Sincronización en la nube</span>
-                  </div>
-                  <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                    <span style={{fontSize:"20px"}}>✅</span>
-                    <span>Soporte prioritario</span>
-                  </div>
-                </div>
-                <div style={{borderTop:"1px solid var(--line)",paddingTop:"16px",textAlign:"center"}}>
-                  <div style={{fontSize:"32px",fontWeight:800,color:"var(--purple)",lineHeight:1}}>$29.900 COP</div>
-                  <div style={{fontSize:"14px",color:"var(--muted)",marginTop:"4px"}}>por mes</div>
-                </div>
+                {(() => {
+                  // Recomienda el siguiente plan real (antes decía "Plan Premium $29.900", que no existe).
+                  const nextId = nextPlanFor(effectivePlan) || "ceo";
+                  const nb = PLAN_BENEFITS[nextId];
+                  return (
+                    <>
+                      <h3 style={{margin:"0 0 16px",fontSize:"20px",color:"var(--purple)"}}>{nb.emoji} Plan {nb.name}</h3>
+                      <div style={{display:"grid",gap:"12px",marginBottom:"16px"}}>
+                        {nb.features.slice(0, 5).map((f) => (
+                          <div key={f} style={{display:"flex",alignItems:"center",gap:"10px"}}>
+                            <span style={{fontSize:"20px"}}>✅</span>
+                            <span>{f}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <div style={{borderTop:"1px solid var(--line)",paddingTop:"16px",textAlign:"center"}}>
+                        <div style={{fontSize:"32px",fontWeight:800,color:"var(--purple)",lineHeight:1}}>{PLAN_PRICES[nextId].cop} COP</div>
+                        <div style={{fontSize:"14px",color:"var(--muted)",marginTop:"4px"}}>por mes</div>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
               <button className="primary-button" onClick={() => { setShowUpgradeModal(false); setActiveView('pricing'); }} style={{width:"100%",padding:"14px",fontSize:"16px"}}>Ver planes y precios</button>
-              <button type="button" onClick={() => setShowUpgradeModal(false)} style={{width:"100%",marginTop:"10px",padding:"12px",border:"1px solid var(--line)",background:"#fff",borderRadius:"8px",cursor:"pointer",fontSize:"14px",fontWeight:700}}>Continuar con plan gratis</button>
+              <button type="button" onClick={() => setShowUpgradeModal(false)} style={{width:"100%",marginTop:"10px",padding:"12px",border:"1px solid var(--line)",background:"#fff",borderRadius:"8px",cursor:"pointer",fontSize:"14px",fontWeight:700}}>Ahora no</button>
             </div>
           </div>
         </div>
@@ -4137,21 +4129,8 @@ export default function App() {
 
       {/* Modal de upgrade */}
       {upgradeModal && (() => {
-        const perks = {
-          "Emprendedora": [
-            "💰 Ingresos y gastos de tu negocio, al día",
-            "👥 Pipeline de clientes: sabe quién está lista para comprar",
-            "🤖 Hasta 60 publicaciones al mes creadas con IA",
-            "📅 Agenda de citas de tu negocio integrada",
-          ],
-          "CEO": [
-            "📊 Proyecciones de ingresos antes de que termine el mes",
-            "📤 Exporta todos tus registros a Excel cuando quieras",
-            "♾️ Sin límites en absolutamente todo",
-            "⏱️ Temporizador Pomodoro para trabajar enfocada",
-          ],
-        };
-        const planPerks = perks[upgradeModal.plan] || perks["Emprendedora"];
+        const upgradeId = upgradeModal.plan === "CEO" ? "ceo" : upgradeModal.plan === "Mamá" ? "mama" : "emprendedora";
+        const planPerks = PLAN_BENEFITS[upgradeId].features.filter((f) => !f.startsWith("Todo lo del")).slice(0, 4).map((f) => `✓ ${f}`);
         return (
           <div className="modal-overlay-anim" onClick={() => setUpgradeModal(null)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.45)",zIndex:9999,display:"flex",alignItems:"center",justifyContent:"center",padding:"20px"}}>
             <div className="modal-card-anim" onClick={e => e.stopPropagation()} style={{background:"#fff",borderRadius:"22px",padding:"28px 24px",maxWidth:"360px",width:"100%",boxShadow:"0 12px 50px rgba(0,0,0,0.2)"}}>
@@ -8137,48 +8116,14 @@ export default function App() {
 
   function renderPricing() {
     const isYearly = pricingCycle === "yearly";
-    const plans = [
-      { id: "mama", name: "🌸 Mamá", price: PLAN_PRICES.mama.cop,
-        priceUsd: PLAN_PRICES.mama.usd,
-        desc: "Para la mamá que quiere que el hogar funcione sin depender de su memoria.",
-        forYou: "¿Para ti si...? Manejas casa, familia y poco tiempo.",
-        features: [
-          "Tareas del hogar y la familia — nunca más se te olvida nada",
-          "Presupuesto familiar: siempre sabes en qué se va el dinero",
-          "Check-in de bienestar: 3 minutos al día solo para ti",
-          "Calendario y recordatorios: citas, pagos y eventos en un lugar",
-        ] },
-      { id: "emprendedora", name: "💼 Emprendedora", price: PLAN_PRICES.emprendedora.cop,
-        priceUsd: PLAN_PRICES.emprendedora.usd,
-        badge: "MÁS POPULAR",
-        desc: "Para la mamá que tiene un negocio y necesita que las dos vidas quepan en un día.",
-        forYou: "¿Para ti si...? Vendes, atiendes clientes y también eres mamá.",
-        features: [
-          "Todo lo del plan Mamá incluido",
-          "Ingresos y gastos del negocio — siempre al día",
-          "Pipeline de clientes: sabes quién está lista para comprar",
-          "Meta de ventas mensual con seguimiento en tiempo real",
-          "Descubre de dónde vienen tus clientes más rentables",
-          "Planificación de contenido para redes sin improvisar",
-          "Hasta 60 publicaciones al mes creadas con IA en minutos",
-          "Agenda de citas de tu negocio integrada con el hogar",
-          "Soporte en menos de 48 horas",
-        ] },
-      { id: "ceo", name: "👑 Mamá CEO", price: PLAN_PRICES.ceo.cop,
-        priceUsd: PLAN_PRICES.ceo.usd,
-        desc: "Para la mamá que quiere saber exactamente hacia dónde va su negocio, sin límites.",
-        forYou: "¿Para ti si...? Tu negocio crece y necesitas datos, no suposiciones.",
-        features: [
-          "Todo lo anterior, absolutamente sin límites",
-          "Hasta 200 publicaciones al mes con IA",
-          "Exporta todos tus registros a Excel cuando quieras",
-          "Proyecciones: sabe cuánto vas a ganar antes de que llegue el dinero",
-          "Rentabilidad real de tu negocio — sin fórmulas complicadas",
-          "Temporizador Pomodoro para trabajar enfocada sin distracciones",
-          "Acceso anticipado a cada nueva función",
-          "Soporte en menos de 24 horas",
-        ] },
-    ];
+    // Beneficios desde la fuente única (src/data/planBenefits.js).
+    const plans = PLAN_IDS.map((id) => {
+      const b = PLAN_BENEFITS[id];
+      return {
+        id, name: `${b.emoji} ${id === "ceo" ? "Mamá CEO" : b.name}`, price: PLAN_PRICES[id].cop,
+        priceUsd: PLAN_PRICES[id].usd, badge: b.badge, desc: b.desc, forYou: b.forYou, features: b.features,
+      };
+    });
     return (
       <section className="panel workspace-panel">
         <div className="section-title">
