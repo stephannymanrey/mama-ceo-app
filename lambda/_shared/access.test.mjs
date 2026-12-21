@@ -185,3 +185,13 @@ test("TRIAL_AI_LIMIT: en prueba se corta al llegar al tope; pagada no cuenta", a
   assert.deepEqual(results, [true, true, true, false, false]);
   assert.equal(await checkTrialAi(store, "u1", { status: "paid" }, c), true);
 });
+
+test("identityFromClaims lee correo verificado y grupos del authorizer", async () => {
+  const { identityFromClaims } = await import("./access.mjs");
+  const id = identityFromClaims({ requestContext: { authorizer: { jwt: { claims: {
+    sub: "abc", email: "a@b.co", email_verified: "true", "cognito:groups": "[admin otro]" } } } } });
+  assert.deepEqual(id, { sub: "abc", email: "a@b.co", emailVerified: true, groups: ["admin", "otro"] });
+  const none = identityFromClaims({});
+  assert.equal(none.sub, null);
+  assert.equal(none.emailVerified, false);
+});

@@ -80,6 +80,23 @@ export function isAdminIdentity(identity, config = accessConfig()) {
   return !!email && identity.emailVerified === true && config.adminEmails.includes(email);
 }
 
+/**
+ * Identidad desde los claims que ya validó el authorizer JWT de API Gateway
+ * (Lambdas con ruta protegida). Para mamaceo-payments, que verifica el token
+ * a mano, usar verifyIdToken() de verifyJwt.mjs, que devuelve lo mismo.
+ */
+export function identityFromClaims(event) {
+  const c = event?.requestContext?.authorizer?.jwt?.claims || event?.requestContext?.authorizer?.claims || {};
+  let groups = c["cognito:groups"];
+  if (typeof groups === "string") groups = groups.replace(/^\[|\]$/g, "").split(/[ ,]+/).filter(Boolean);
+  return {
+    sub: c.sub || null,
+    email: typeof c.email === "string" ? c.email : null,
+    emailVerified: c.email_verified === true || c.email_verified === "true",
+    groups: Array.isArray(groups) ? groups : [],
+  };
+}
+
 function num(v) {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;

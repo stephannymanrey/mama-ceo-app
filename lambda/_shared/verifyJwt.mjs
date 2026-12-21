@@ -93,5 +93,12 @@ export async function verifyIdToken(event) {
   }
   if (!validSignature) return null;
 
-  return { sub: payload.sub, email: payload.email || null };
+  let groups = payload["cognito:groups"];
+  if (!Array.isArray(groups)) groups = [];
+  return {
+    sub: payload.sub,
+    email: payload.email || null,
+    emailVerified: payload.email_verified === true || payload.email_verified === "true",
+    groups,
+  };
 }
