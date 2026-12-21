@@ -32,6 +32,12 @@ deliberada para minimizar cold start en la ruta de IA más usada. Sí usa
   `checkAndIncrUserDailyLimit` (límite por usuaria). Cualquier endpoint que
   cueste dinero (llamadas a un LLM, envío de emails, generación de PDF pesada)
   debe tener un límite desde el día 1.
+- `access.mjs` — **acceso a la app** (prueba de 7 días / pagada / vencida /
+  admin). Sin dependencias: lo usan también las Lambdas de IA. Toda Lambda
+  que guarde datos o cueste dinero debe llamar `getAccess` y responder 402
+  si `hasAccess` es falso. Ver `docs/PATRON-PRUEBA-Y-ACCESO.md`.
+- `hotmart.mjs` — reglas de los webhooks de Hotmart (lógica pura, probada).
+  Ver `docs/HOTMART-CONFIG.md`.
 - `validate.mjs` — helpers mínimos de validación de input (`isNonEmptyString`,
   `isPositiveNumber`, `isEmail`, etc.). El servidor nunca confía en la forma
   de lo que mandó el cliente.

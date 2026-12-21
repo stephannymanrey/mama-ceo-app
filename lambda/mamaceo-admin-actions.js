@@ -37,7 +37,13 @@ export const handler = async (event) => {
   try {
     if (action === "set-plan") {
       const { userPlan, premiumExpiresAt } = body;
-      if (!userPlan) return respond(400, { error: "Falta userPlan" });
+      // Con el acceso nuevo, un plan sin fecha de vencimiento NO cuenta como
+      // pagado (ver lambda/_shared/access.mjs). Por eso la fecha es obligatoria:
+      // milisegundos, ej. Date.now() + 370 días para un año.
+      if (!["free", "mama", "emprendedora", "ceo", "premium"].includes(userPlan))
+        return respond(400, { error: "userPlan inválido (free, mama, emprendedora, ceo o premium)" });
+      if (userPlan !== "free" && !(Number(premiumExpiresAt) > Date.now()))
+        return respond(400, { error: "Falta premiumExpiresAt (fecha futura en milisegundos)" });
       await dynamo.send(
         new UpdateItemCommand({
           TableName: TABLE,
