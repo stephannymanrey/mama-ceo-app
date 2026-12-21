@@ -2787,7 +2787,7 @@ export default function App() {
   // Lambdas igual responden 402 a quien no tenga acceso).
   // Las mini apps gratis (/visionboard, /businessplan…) son rutas propias de
   // arriba y no pasan por aquí.
-  if (user && awsActive && serverAccess?.status === "expired") {
+  if (user && awsActive && serverAccess?.status === "expired" && serverAccess.enforced !== false) {
     return (
       <AccessLock
         access={serverAccess}

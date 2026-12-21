@@ -47,6 +47,9 @@ export function accessConfig(env = process.env) {
     trialAiLimit: intEnv(env, "TRIAL_AI_LIMIT", 20),   // generaciones de IA durante la prueba
     graceDays: intEnv(env, "GRACE_DAYS", 3),           // margen después de premiumExpiresAt
     migrateFreeTrial: !["false", "0", "no"].includes(migrate),
+    // Interruptor de emergencia: ACCESS_ENFORCE=false → nadie queda bloqueado
+    // (el acceso se sigue calculando y mostrando, pero no se aplica).
+    enforce: !["false", "0", "no"].includes(String(env?.ACCESS_ENFORCE ?? "true").trim().toLowerCase()),
     trialLaunchAt: Number.isFinite(launch) ? launch : null,
     adminEmails: String(env?.ADMIN_EMAILS || "")
       .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean),
@@ -177,6 +180,11 @@ const ADMIN_ACCESS = Object.freeze({
  */
 export async function getAccess(store, userId, opts = {}) {
   const config = opts.config || accessConfig();
+  const result = await resolveAccess(store, userId, opts, config);
+  return { ...result, enforced: config.enforce };
+}
+
+async function resolveAccess(store, userId, opts, config) {
   const now = opts.now ?? Date.now();
   if (!userId) return expired({}, 0, "no_user");
   if (isAdminIdentity(opts.identity, config)) return { ...ADMIN_ACCESS };
@@ -228,7 +236,9 @@ export const EXPIRED_BODY = Object.freeze({
 });
 
 export function hasAccess(access) {
-  return access && access.status !== "expired";
+  if (!access) return false;
+  if (access.enforced === false) return true; // interruptor de emergencia
+  return access.status !== "expired";
 }
 
 // ─── Adaptadores de almacenamiento ────────────────────────────────────────

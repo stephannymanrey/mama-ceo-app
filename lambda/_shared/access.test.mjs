@@ -195,3 +195,16 @@ test("identityFromClaims lee correo verificado y grupos del authorizer", async (
   assert.equal(none.sub, null);
   assert.equal(none.emailVerified, false);
 });
+
+test("interruptor ACCESS_ENFORCE=false: vencida sigue vencida pero no se bloquea", async () => {
+  const { hasAccess } = await import("./access.mjs");
+  const { store, rows } = fakeTable();
+  rows.set("v", { user_id: { S: "v" }, trialStartedAt: { N: String(T0 - 20 * DAY) }, trialEndsAt: { N: String(T0 - 13 * DAY) } });
+  const off = await getAccess(store, "v", { identity: who("v@gmail.com"), now: T0, config: cfg({ ACCESS_ENFORCE: "false" }) });
+  assert.equal(off.status, "expired");
+  assert.equal(off.enforced, false);
+  assert.equal(hasAccess(off), true);
+  const on = await getAccess(store, "v", { identity: who("v@gmail.com"), now: T0, config: cfg() });
+  assert.equal(on.enforced, true);
+  assert.equal(hasAccess(on), false);
+});

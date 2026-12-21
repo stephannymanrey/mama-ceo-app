@@ -12,7 +12,7 @@
  *   cambias un límite allá, el texto se actualiza solo aquí.
  * - Qué pantalla pide qué plan NO se decide aquí: eso es TOOL_MIN_PLAN.
  */
-import { USAGE_LIMITS } from "../lib/planGating";
+import { USAGE_LIMITS } from "../lib/planGating.js";
 
 // Generaciones de Studio/ReelCut al mes — igual que PLAN_LIMITS en lambda/index.mjs.
 export const AI_MONTHLY_LIMITS = { emprendedora: 60, ceo: 200 };
