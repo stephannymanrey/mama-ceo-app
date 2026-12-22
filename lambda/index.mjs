@@ -1364,9 +1364,6 @@ export const handler = async (event) => {
   if (body.type === "parseFinance") {
     return handleParseFinance(body, event, userId);
   }
-  if (body.type === "visionIllustration") {
-    return handleVisionIllustration(body, event, userId);
-  }
 
   const { type, context } = body;
   if (!type || !context) return respond(400, { error: "Faltan campos: type, context" }, event);
