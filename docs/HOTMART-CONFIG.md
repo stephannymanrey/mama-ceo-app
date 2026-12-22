@@ -88,7 +88,8 @@ Reglas nuevas:
 - **Tope total de usos por código**: 50 por defecto (variable `BETA_MAX_USES`). Para que un código tenga su propio tope, agrégale `"maxUses": 30` en `BETA_CODES`.
 - Siguen teniendo su fecha de vencimiento (`expiry`) y los días que dan (`days`).
 
-## 5. PayPal y Mercado Pago (respaldo)
+## 5. Solo Hotmart
 
-- **PayPal** (`verify-paypal`): además de revisar que la suscripción esté activa y sea del plan correcto, ahora **una suscripción sirve para una sola cuenta**. Antes la misma suscripción se podía activar en varias.
-- **Mercado Pago**: no existe ninguna Lambda que lo verifique. Antes, bastaba con abrir `?mp_result=approved&mp_plan=ceo` en el navegador para activar el plan; **eso ya no activa nada.** Si vuelves a usar Mercado Pago, hay que crear su webhook en el servidor, igual que el de Hotmart.
+Todos los pagos entran por Hotmart. El código de PayPal y de Mercado Pago se eliminó (app y Lambda de pagos). Antes, abrir `?mp_result=approved&mp_plan=ceo` en el navegador activaba un plan; eso ya no existe.
+
+En la Lambda **mamaceo-payments** puedes borrar las variables `PAYPAL_CLIENT_ID`, `PAYPAL_SECRET` y `PAYPAL_PLAN_IDS` si las tiene. Las suscripciones de PayPal o Mercado Pago que sigan activas (si queda alguna) hay que cancelarlas desde esas plataformas.

@@ -693,14 +693,6 @@ const HOTMART_LINKS_YEAR = {
 // URL); el botón solo se muestra si esto tiene un valor.
 const WHATSAPP_SUPPORT_URL = "";
 
-const PAYPAL_CLIENT_ID = "AeS56ptU569VQKMGhVeWn1cYsDYTFlq0oxmRPmzcle0g1jxhBjcu4uo29AQofLNHhkzrwRxKYm4tKchS";
-const PAYPAL_PLAN_IDS  = {
-  mama:         "P-1JS89076U5207463PNITBXNI",
-  emprendedora: "P-4BJ96851N4568881DNITBYZY",
-  ceo:          "P-4FG244764W7235101NITBZ6Y",
-};
-const MP_PUBLIC_KEY = "APP_USR-e76c6b9b-9905-4a1a-b946-9f66e40c6e8e";
-
 async function getRemoteAuthHeaders(includeJson = false) {
   const token = await getAwsAuthToken();
   if (!token) {
@@ -762,8 +754,6 @@ export default function App() {
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [installBannerDismissed, setInstallBannerDismissed] = useState(() => !!localStorage.getItem("installDismissed"));
   const [localWarnDismissed, setLocalWarnDismissed] = useState(() => !!localStorage.getItem("localWarnDismissed"));
-  const [paymentProcessing, setPaymentProcessing] = useState(null);
-  const [paymentMessage, setPaymentMessage] = useState(null);
   const [upgradeModal, setUpgradeModal] = useState(null);
   const [pricingCycle, setPricingCycle] = useState("monthly");
   const [trm, setTrm] = useState(null);
@@ -1282,26 +1272,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [reminderEnabled, reminderTime, appointments, pushEnabled]);
 
-  // Detectar redirect de Mercado Pago después de que usuaria aprueba suscripción
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const mpResult = params.get("mp_result");
-    const mpPlan   = params.get("mp_plan");
-    if (mpResult === "approved" && mpPlan) {
-      // Antes esta URL activaba el plan en el navegador (cualquiera podía
-      // escribirla). Ahora el plan solo lo activa el servidor tras el pago.
-      setPaymentMessage({ type: "success", text: "Recibimos tu pago. Tu plan se activa en cuanto se confirme — si no lo ves en unos minutos, escríbenos por WhatsApp." });
-      setActiveView("pricing");
-      window.history.replaceState({}, "", "/");
-    }
-    if (mpResult === "failure" || mpResult === "pending") {
-      setPaymentMessage({ type: "error", text: "El pago no se completó. Puedes intentarlo de nuevo cuando quieras." });
-      setActiveView("pricing");
-      window.history.replaceState({}, "", "/");
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   // Guardar email en DynamoDB al iniciar sesión (y como respaldo al abrir precios)
   useEffect(() => {
     const email = user?.email;
@@ -1314,29 +1284,6 @@ export default function App() {
     }).catch(() => {});
   }, [user?.id]); // solo cuando cambia la usuaria (login/cambio de cuenta)
 
-
-  const startMPSubscription = async (planId) => {
-    if (!user) { setPaymentMessage({ type: "error", text: "Debes iniciar sesión para suscribirte." }); return; }
-    setPaymentProcessing(`mp-${planId}`);
-    try {
-      const res = await fetch(PAYMENTS_URL, {
-        method: "POST",
-        mode: "cors",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "create-mp-subscription", planType: planId, userEmail: user.email || profileSetup?.email || "" })
-      });
-      const json = await res.json();
-      if (json.init_point) {
-        window.location.href = json.init_point;
-      } else {
-        setPaymentMessage({ type: "error", text: json.error || "Error al conectar con Mercado Pago. Intenta de nuevo." });
-        setPaymentProcessing(null);
-      }
-    } catch (err) {
-      setPaymentMessage({ type: "error", text: `Error: ${err.message || "No se pudo conectar con el servidor de pagos."}` });
-      setPaymentProcessing(null);
-    }
-  };
 
   // Acceso según el SERVIDOR (prueba de 7 días / pagada / vencida / admin).
   // Se consulta al iniciar sesión, al volver a la pestaña y cada 15 min.
@@ -8140,14 +8087,6 @@ export default function App() {
             </button>
           </div>
         </div>
-
-        {paymentMessage&&(
-          <div style={{maxWidth:"900px",margin:"0 auto 24px",padding:"14px 20px",borderRadius:"12px",background:paymentMessage.type==="success"?"#ecfdf5":"#fef2f2",border:`1px solid ${paymentMessage.type==="success"?"#86efac":"#fca5a5"}`,color:paymentMessage.type==="success"?"#166534":"#991b1b",fontSize:"15px",fontWeight:600,display:"flex",alignItems:"center",gap:"12px"}}>
-            <span style={{fontSize:"22px"}}>{paymentMessage.type==="success"?"✅":"❌"}</span>
-            <span style={{flex:1}}>{paymentMessage.text}</span>
-            <button onClick={()=>setPaymentMessage(null)} style={{border:"none",background:"none",fontSize:"20px",cursor:"pointer",color:"inherit",opacity:0.6,lineHeight:1,padding:"2px"}} aria-label="Cerrar">×</button>
-          </div>
-        )}
 
         <div className="pricing-plan-grid" style={{display:"grid",gridTemplateColumns:window.innerWidth<700?"1fr":"repeat(3,1fr)",gap:"16px",maxWidth:"960px",margin:"0 auto"}}>
           {plans.map((plan) => {

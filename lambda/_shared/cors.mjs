@@ -3,7 +3,7 @@
  *
  * Regla: nunca "Access-Control-Allow-Origin": "*" en una ruta que acepta
  * Authorization (JWT) o hace cambios de estado. Los webhooks server-to-server
- * (Hotmart, PayPal) no llevan Origin de navegador, así que esta allowlist no
+ * (Hotmart) no llevan Origin de navegador, así que esta allowlist no
  * les afecta — solo endurece lo que un navegador puede llamar.
  *
  * Si agregas un dominio nuevo (ej. un dominio de preview), agrégalo aquí,

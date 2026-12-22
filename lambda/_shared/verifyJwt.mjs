@@ -7,7 +7,8 @@
  * auth.mjs SIEMPRE devuelve null aquí, porque esa función solo lee
  * requestContext.authorizer, que no existe sin un authorizer adjunto a la
  * ruta. Cualquier acción de esta Lambda que necesite saber de verdad quién
- * llama (activate-beta, verify-paypal, check-pending-hotmart, save-email)
+ * llama (get-access, activate-beta, check-pending-hotmart, save-email,
+ * report-other-email)
  * tiene que verificar el JWT a mano, aquí — nunca confiar en un userId o
  * email que venga suelto en el body (cualquiera podría escribir el de otra
  * persona con solo cambiar un campo).

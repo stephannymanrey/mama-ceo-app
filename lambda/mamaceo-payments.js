@@ -13,7 +13,6 @@
  *   TRIAL_DAYS, TRIAL_PLAN, TRIAL_AI_LIMIT, GRACE_DAYS, MIGRATE_FREE_TRIAL,
  *   TRIAL_LAUNCH_AT, ADMIN_EMAILS — ver docs/PATRON-PRUEBA-Y-ACCESO.md
  *   BETA_CODES, BETA_MAX_USES — códigos de la incubadora/academia
- *   PAYPAL_CLIENT_ID, PAYPAL_SECRET, PAYPAL_PLAN_IDS — respaldo PayPal
  *   DYNAMODB_TABLE        — nombre de la tabla (user_states)
  *
  * Acciones:
@@ -21,12 +20,10 @@
  *   check-pending-hotmart — mueve a mi cuenta una compra hecha antes de registrarme
  *   report-other-email    — "pagué con otro correo": queda como solicitud para revisar a mano
  *   activate-beta         — código de la incubadora/academia
- *   verify-paypal         — respaldo PayPal
  *   save-email            — guarda el correo para emparejar compras de Hotmart
  *   (webhook Hotmart)     — sin action, con body.event
  */
 
-import https from "https";
 import crypto from "crypto";
 import { DynamoDBClient, UpdateItemCommand, ScanCommand, GetItemCommand, PutItemCommand, DeleteItemCommand } from "@aws-sdk/client-dynamodb";
 import { respond } from "./_shared/respond.mjs";
@@ -69,39 +66,6 @@ function maskEmail(email) {
 
 function isConditionalFail(e) {
   return e?.name === "ConditionalCheckFailedException" || /ConditionalCheckFailed/.test(e?.message || "");
-}
-
-let PAYPAL_PLAN_IDS = {
-  mama:         "P-1JS89076U5207463PNITBXNI",
-  emprendedora: "P-4BJ96851N4568881DNITBYZY",
-  ceo:          "P-4FG244764W7235101NITBZ6Y",
-};
-try { if (process.env.PAYPAL_PLAN_IDS) PAYPAL_PLAN_IDS = JSON.parse(process.env.PAYPAL_PLAN_IDS); } catch {}
-
-function httpsRequest(url, options, body) {
-  return new Promise((resolve, reject) => {
-    const req = https.request(url, options, (res) => {
-      let data = "";
-      res.on("data", (chunk) => (data += chunk));
-      res.on("end", () => {
-        try { resolve({ status: res.statusCode, body: JSON.parse(data) }); }
-        catch { resolve({ status: res.statusCode, body: data }); }
-      });
-    });
-    req.on("error", reject);
-    if (body) req.write(typeof body === "string" ? body : JSON.stringify(body));
-    req.end();
-  });
-}
-
-async function getPayPalToken() {
-  const creds = Buffer.from(`${process.env.PAYPAL_CLIENT_ID}:${process.env.PAYPAL_SECRET}`).toString("base64");
-  const res = await httpsRequest(
-    "https://api-m.paypal.com/v1/oauth2/token",
-    { method: "POST", headers: { Authorization: `Basic ${creds}`, "Content-Type": "application/x-www-form-urlencoded" } },
-    "grant_type=client_credentials"
-  );
-  return res.body.access_token;
 }
 
 /**
@@ -459,56 +423,6 @@ export const handler = async (event) => {
       return respond(500, { error: "No se pudo activar. Intenta de nuevo." }, event, METHODS);
     }
     return respond(200, { success: true, userPlan: BETA_PLAN, premiumExpiresAt }, event, METHODS);
-  }
-
-  // ── PayPal (respaldo) ──
-  if (action === "verify-paypal") {
-    const { subscriptionId, planType } = body;
-    if (!subscriptionId || !planType || !/^I-[A-Z0-9]{6,30}$/.test(String(subscriptionId)))
-      return respond(400, { error: "Faltan campos" }, event, METHODS);
-
-    let ppToken;
-    try { ppToken = await getPayPalToken(); }
-    catch { return respond(502, { error: "Error autenticando PayPal" }, event, METHODS); }
-
-    const ppRes = await httpsRequest(
-      `https://api-m.paypal.com/v1/billing/subscriptions/${subscriptionId}`,
-      { method: "GET", headers: { Authorization: `Bearer ${ppToken}`, "Content-Type": "application/json" } }
-    );
-    if (ppRes.status !== 200 || ppRes.body.status !== "ACTIVE")
-      return respond(400, { success: false, error: "Suscripción no activa" }, event, METHODS);
-    const expectedPlanId = PAYPAL_PLAN_IDS[planType];
-    if (!expectedPlanId || ppRes.body.plan_id !== expectedPlanId)
-      return respond(400, { success: false, error: "El plan de la suscripción no coincide con el plan solicitado" }, event, METHODS);
-
-    // Una suscripción de PayPal sirve para UNA sola cuenta (antes se podía reusar en otras).
-    try {
-      await dynamo.send(new PutItemCommand({
-        TableName: TABLE,
-        Item: { user_id: { S: `ppsub#${subscriptionId}` }, owner: { S: userId }, createdAt: { N: String(Date.now()) } },
-        ConditionExpression: "attribute_not_exists(user_id) OR #o = :me",
-        ExpressionAttributeNames: { "#o": "owner" },
-        ExpressionAttributeValues: { ":me": { S: userId } },
-      }));
-    } catch (e) {
-      if (isConditionalFail(e)) return respond(400, { success: false, error: "Esta suscripción ya está activada en otra cuenta." }, event, METHODS);
-      throw e;
-    }
-
-    const cur = await readPlanAttrs(userId);
-    const premiumExpiresAt = Math.max(cur.expiresAt, Date.now() + 35 * DAY);
-    try {
-      await dynamo.send(new UpdateItemCommand({
-        TableName: TABLE,
-        Key: { user_id: { S: userId } },
-        UpdateExpression: "SET userPlan = :p, premiumExpiresAt = :e, ppSubscriptionId = :s",
-        ExpressionAttributeValues: { ":p": { S: planType }, ":e": { N: String(premiumExpiresAt) }, ":s": { S: subscriptionId } },
-      }));
-    } catch (e) {
-      console.error("DynamoDB:", e.message);
-      return respond(500, { success: false, error: "El pago se verificó pero no pudimos activar tu plan. Escríbenos para activarlo a mano." }, event, METHODS);
-    }
-    return respond(200, { success: true, planType, premiumExpiresAt }, event, METHODS);
   }
 
   return respond(404, { error: "Acción no reconocida" }, event, METHODS);
