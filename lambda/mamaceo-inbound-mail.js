@@ -7,12 +7,13 @@
  * Modelo de confianza: cualquiera que conozca la dirección exacta
  * `<token>@mov.mamaceoapp.co` de una usuaria puede mandarle un correo — el
  * token (80 bits, ver _shared/token.mjs) es la única barrera, no hay
- * verificación de remitente. Por diseño, esto NUNCA crea un movimiento real
- * directamente: solo una entrada en la bandeja "por confirmar" que la
- * usuaria revisa a mano. Así, un correo falso o un intento de manipular el
- * prompt de la IA como mucho ensucia la bandeja de revisión — nunca toca
- * sus finanzas reales sin que ella lo confirme. No quites ese paso de
- * confirmación manual en el frontend sin repensar este modelo de amenaza.
+ * verificación de remitente por sí solo. Esta Lambda nunca escribe en las
+ * finanzas de la usuaria: deja cada movimiento en la tabla de pendientes.
+ * La app lo agrega SOLO (autoAccept) únicamente si:
+ *   - SES comprobó la firma DKIM del remitente (ver _shared/mailTrust.mjs), y
+ *   - ella ya marcó ese dominio como "mi banco".
+ * Todo lo demás queda en "por revisar". Un correo falso como mucho ensucia
+ * esa bandeja. No relajes estas dos condiciones sin repensar este modelo.
  */
 import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
 import { DynamoDBClient, GetItemCommand, PutItemCommand } from "@aws-sdk/client-dynamodb";
@@ -21,6 +22,7 @@ import { simpleParser } from "mailparser";
 import { checkAndIncrUserDailyLimit } from "./_shared/rateLimit.mjs";
 import { isNonEmptyString, isPositiveNumber } from "./_shared/validate.mjs";
 import { computeAccess, sdkStore, accessConfig } from "./_shared/access.mjs";
+import { dkimPassDomains, senderVerified, domainOfAddress, orgDomain, gmailForwardConfirmation, movementFingerprint, normalizeTrustedList } from "./_shared/mailTrust.mjs";
 
 const s3 = new S3Client({ region: process.env.AWS_REGION || "us-east-1" });
 const dynamo = new DynamoDBClient({ region: process.env.AWS_REGION || "us-east-1" });
@@ -34,6 +36,8 @@ const CLAUDE_MODEL = "claude-haiku-4-5-20251001";
 const EMAILS_PER_USER_PER_DAY = 100; // generoso para uso real, bajo para frenar un token filtrado usado para spam
 const MAX_BODY_CHARS = 6000;
 const PENDING_TTL_DAYS = 30; // si nunca lo revisa, se autoelimina — no acumulamos contenido de correos bancarios indefinidamente
+const SEEN_TTL_DAYS = 90;    // huellas para no duplicar el mismo correo reenviado dos veces
+const CONFIRM_TTL_DAYS = 3;  // el código de confirmación de Gmail solo sirve unos días
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const FIN_CATS = ["hogar", "mercado", "familia", "transporte", "salud", "personal", "entretenimiento", "educacion", "ahorro"];
 const ANT_KINDS = ["cafe", "domicilios", "transporte", "suscripciones", "compras", "comisiones", "otros"];
@@ -43,6 +47,27 @@ async function fetchRawEmail(bucket, key) {
   const chunks = [];
   for await (const chunk of res.Body) chunks.push(chunk);
   return Buffer.concat(chunks);
+}
+
+// Dominios que la usuaria marcó como "mi banco" (item settings#trusted en la tabla de pendientes).
+async function readTrustedDomains(userId) {
+  const r = await dynamo.send(new GetItemCommand({ TableName: PENDING_TABLE, Key: marshall({ user_id: userId, item_id: "settings#trusted" }) }));
+  return r.Item ? normalizeTrustedList(unmarshall(r.Item).domains) : [];
+}
+
+// true si es la primera vez que vemos esta huella (y la deja anotada).
+async function claimFingerprint(userId, fp) {
+  try {
+    await dynamo.send(new PutItemCommand({
+      TableName: PENDING_TABLE,
+      Item: marshall({ user_id: userId, item_id: `seen#${fp}`, ttl: Math.floor(Date.now() / 1000) + SEEN_TTL_DAYS * 86400 }),
+      ConditionExpression: "attribute_not_exists(item_id)",
+    }));
+    return true;
+  } catch (e) {
+    if (e?.name === "ConditionalCheckFailedException" || /ConditionalCheckFailed/.test(e?.message || "")) return false;
+    throw e;
+  }
 }
 
 async function resolveUserId(token) {
@@ -130,10 +155,29 @@ export const handler = async (event) => {
       const access = computeAccess(await accessStore.getItem(userId), Date.now(), accessConfig());
       if (access.status === "expired" && accessConfig().enforce) { console.log("Acceso vencido, correo no procesado para", userId); continue; }
 
+      const fromAddress = parsedMail.from?.value?.[0]?.address || "";
+
+      // Confirmación de reenvío de Gmail: no es un movimiento. Se guarda el
+      // código para mostrárselo en la app (así no tiene que buscarlo en ningún lado).
+      const gconf = gmailForwardConfirmation({ fromAddress, subject: parsedMail.subject, text: parsedMail.text || "" });
+      if (gconf) {
+        const now = Date.now();
+        await dynamo.send(new PutItemCommand({
+          TableName: PENDING_TABLE,
+          Item: marshall({
+            user_id: userId, item_id: `gmailconfirm#${now}`, kind: "gmail-confirm",
+            code: gconf.code || null, link: gconf.link || null, createdAt: now,
+            ttl: Math.floor(now / 1000) + CONFIRM_TTL_DAYS * 86400,
+          }, { removeUndefinedValues: true }),
+        }));
+        console.log("Código de confirmación de Gmail guardado para", userId);
+        continue;
+      }
+
       const withinLimit = await checkAndIncrUserDailyLimit(dynamo, RATE_LIMIT_TABLE, userId, "inbound-mail", EMAILS_PER_USER_PER_DAY);
       if (!withinLimit) { console.warn("Límite diario de correos alcanzado para", userId); continue; }
 
-      const bodyText = (parsedMail.text || parsedMail.html || "").trim();
+      const bodyText = [parsedMail.subject ? `Asunto: ${parsedMail.subject}` : "", (parsedMail.text || parsedMail.html || "").trim()].filter(Boolean).join("\n").trim();
       if (!bodyText) { console.warn("Correo sin contenido de texto legible"); continue; }
       if (!ANTHROPIC_KEY) { console.error("ANTHROPIC_API_KEY no configurada"); continue; }
 
@@ -146,21 +190,34 @@ export const handler = async (event) => {
       }
       if (!extraction) { console.log("No es un movimiento bancario reconocible, se descarta."); continue; }
 
+      // ¿Viene de verdad del banco? (firma DKIM comprobada por SES) ¿y ella ya confía en ese banco?
+      const bankDomain = orgDomain(domainOfAddress(fromAddress));
+      const verified = senderVerified(fromAddress, dkimPassDomains(raw.toString("utf8", 0, Math.min(raw.length, 64 * 1024))));
+      const trusted = bankDomain ? (await readTrustedDomains(userId)).includes(bankDomain) : false;
+
+      const fp = movementFingerprint({ fromDomain: bankDomain, ...extraction });
+      if (!(await claimFingerprint(userId, fp))) { console.log("Movimiento repetido (mismo correo), se ignora."); continue; }
+
       const now = Date.now();
       await dynamo.send(new PutItemCommand({
         TableName: PENDING_TABLE,
         Item: marshall({
           user_id: userId,
-          item_id: `pend#${now}-${Math.random().toString(36).slice(2, 8)}`,
+          item_id: `pend#${now}-${fp.slice(0, 8)}`,
+          kind: "movement",
           ...extraction,
-          fromAddress: parsedMail.from?.value?.[0]?.address || "",
+          fromAddress,
+          bankDomain: bankDomain || null,
+          verified,
+          autoAccept: verified && trusted,
+          fingerprint: fp,
           snippet: bodyText.slice(0, 300),
           status: "pending",
           createdAt: now,
           ttl: Math.floor(now / 1000) + PENDING_TTL_DAYS * 24 * 60 * 60,
-        }),
+        }, { removeUndefinedValues: true }),
       }));
-      console.log("Movimiento pendiente creado para", userId);
+      console.log("Movimiento creado para", userId, verified && trusted ? "(entra solo)" : "(por revisar)", bankDomain || "");
     } catch (err) {
       // Un correo mal formado no debe tumbar el procesamiento de los demás
       // registros del batch ni generar reintentos infinitos de S3.

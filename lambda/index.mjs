@@ -1035,8 +1035,14 @@ async function handleParseFinance(body, event, userId) {
     return respond(429, { error: "limite_diario", message: "Llegaste al límite de hoy. Intenta mañana." }, event);
   }
   const todayISO = /^\d{4}-\d{2}-\d{2}$/.test(context.today || "") ? context.today : new Date().toISOString().slice(0, 10);
+  // Deudas que ya tiene (solo id y nombre) para poder unir un abono a la correcta.
+  const debts = (Array.isArray(context.debts) ? context.debts : [])
+    .filter((d) => d && (typeof d.id === "number" || typeof d.id === "string") && typeof d.name === "string")
+    .slice(0, 30)
+    .map((d) => ({ id: String(d.id).slice(0, 30), name: d.name.replace(/["\n\r]/g, " ").trim().slice(0, 60) }));
+  const debtList = debts.length ? debts.map((d) => `- id ${d.id}: ${d.name}`).join("\n") : "(no tiene deudas registradas)";
 
-  const prompt = `Eres Abi, el asistente de finanzas del hogar de Mamá CEO App. Una mamá te dicta (por voz, así que puede haber errores de transcripción) los ingresos y gastos de su hogar. Separa cada movimiento de dinero y clasifícalo.
+  const prompt = `Eres Abi, el asistente de finanzas del hogar de Mamá CEO App. Una mamá te dicta (por voz, así que puede haber errores de transcripción) los ingresos, gastos y deudas de su hogar. Separa cada movimiento de dinero y clasifícalo.
 
 Hoy es ${todayISO}. Moneda: pesos (interpreta "mil" = 1.000, "lucas" = 1.000, "palos"/"millón" = 1.000.000).
 
@@ -1045,21 +1051,33 @@ Texto:
 ${text}
 """
 
+Deudas que ya tiene registradas:
+${debtList}
+
 Para cada movimiento:
-- type: "income" (le pagaron, recibió, cobró, vendió) o "expense" (gastó, pagó, compró)
+- type: uno de
+  - "income": le pagaron, recibió, cobró, vendió
+  - "expense": gastó, pagó, compró (que no sea abono a una deuda)
+  - "debt_new": adquirió una deuda NUEVA (sacó un crédito, le prestaron, compró a cuotas). amount = el total de la deuda
+  - "debt_payment": abonó o pagó una cuota de una deuda. amount = lo que abonó
+- debtId (solo debt_payment): el id de la lista de arriba que corresponde; si ninguna coincide, null
+- debtName (debt_new y debt_payment): nombre corto de la deuda, ej. "Tarjeta Falabella", "Préstamo de mi hermana"
+- monthlyPayment (solo debt_new): cuota mensual si la dijo, si no null
+- installments (solo debt_new): número de cuotas si lo dijo, si no null
+- method: "efectivo", "transferencia", "tarjeta" u "otro banco" si lo dijo, si no null
 - amount: número entero positivo, sin símbolos ni separadores
 - description: corta y clara (máx 8 palabras), ej. "Pago clienta Andrea", "Café", "Rappi"
 - date: "YYYY-MM-DD" si dijo un día ("ayer", "el lunes"), si no ${todayISO}
-- catKey (solo gastos, si no null): uno de ${CATS}
+- catKey (solo gastos, si no null): uno de ${FIN_CATS.join(", ")}
 - isAnt (solo gastos): true si es un gasto hormiga — pequeño, frecuente, no planeado, que se suma sin darse cuenta. Arriendo, mercado grande, colegio o cuotas de deuda NO son hormiga.
-- antKind: si isAnt es true, uno de ${ANTS}; si no, null
+- antKind: si isAnt es true, uno de ${ANT_KINDS.join(", ")}; si no, null
 
-Responde SOLO un JSON array, sin texto adicional ni markdown: [{"type":"...","amount":0,"description":"...","date":"...","catKey":"..."|null,"isAnt":false,"antKind":null}]
+Responde SOLO un JSON array, sin texto adicional ni markdown: [{"type":"...","amount":0,"description":"...","date":"...","catKey":"..."|null,"isAnt":false,"antKind":null,"debtId":null,"debtName":null,"monthlyPayment":null,"installments":null,"method":null}]
 Si no hay ningún monto identificable, responde: []`;
 
   let rawText;
   try {
-    rawText = await callClaude(prompt, 1000, "[", "parseFinance");
+    rawText = await callClaude(prompt, 1400, "[", "parseFinance");
   } catch (err) {
     console.error("[parseFinance] error:", err.message);
     return respond(502, { error: "Error al interpretar. Intenta de nuevo." }, event);
@@ -1078,14 +1096,22 @@ Si no hay ningún monto identificable, responde: []`;
 
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   const clean = items
-    .filter((it) => it && typeof it === "object" && ["income", "expense"].includes(it.type)
+    .filter((it) => it && typeof it === "object" && ["income", "expense", "debt_new", "debt_payment"].includes(it.type)
       && Number.isFinite(Number(it.amount)) && Number(it.amount) > 0 && Number(it.amount) < 1_000_000_000)
     .slice(0, 30)
     .map((it) => {
       const isExpense = it.type === "expense";
       const isAnt = isExpense && it.isAnt === true;
+      const isDebt = it.type === "debt_new" || it.type === "debt_payment";
+      const debtId = it.type === "debt_payment" && debts.some((d) => d.id === String(it.debtId)) ? String(it.debtId) : null;
+      const posInt = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) < 1_000_000_000 ? Math.round(Number(v)) : null);
       return {
         type: it.type,
+        debtId,
+        debtName: isDebt ? String(it.debtName || "").trim().slice(0, 60) || null : null,
+        monthlyPayment: it.type === "debt_new" ? posInt(it.monthlyPayment) : null,
+        installments: it.type === "debt_new" && posInt(it.installments) && posInt(it.installments) <= 600 ? posInt(it.installments) : null,
+        method: ["efectivo", "transferencia", "tarjeta", "otro banco"].includes(it.method) ? it.method : null,
         amount: Math.round(Number(it.amount)),
         description: String(it.description || "").trim().slice(0, 120),
         date: DATE_RE.test(it.date || "") ? it.date : todayISO,

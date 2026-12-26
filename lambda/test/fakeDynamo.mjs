@@ -58,31 +58,43 @@ export function createFakeDynamo() {
     throw e;
   };
 
+  // Clave: user_id (o token) y, si la tabla tiene clave de orden, item_id.
+  // Sin item_id la clave es la de siempre, así que las pruebas anteriores no cambian.
+  const keyOf = (o) => (o.user_id?.S ?? o.token?.S) + (o.item_id?.S !== undefined ? "|" + o.item_id.S : "");
+
   async function send(cmd) {
     const type = cmd.constructor.__fakeType;
     const p = cmd.input;
     if (type === "GetItem") {
-      const r = rows.get(p.Key.user_id.S);
+      const r = rows.get(keyOf(p.Key));
       return r ? { Item: structuredClone(r) } : {};
     }
     if (type === "PutItem") {
-      const id = p.Item.user_id.S;
+      const id = keyOf(p.Item);
       if (!evalCond(p.ConditionExpression, rows.get(id), p.ExpressionAttributeNames, p.ExpressionAttributeValues)) condFail();
       rows.set(id, structuredClone(p.Item));
       return {};
     }
     if (type === "UpdateItem") {
-      const id = p.Key.user_id.S;
+      const id = keyOf(p.Key);
       const cur = rows.get(id);
       if (!evalCond(p.ConditionExpression, cur, p.ExpressionAttributeNames, p.ExpressionAttributeValues)) condFail();
-      const next = cur ? structuredClone(cur) : { user_id: { S: id } };
+      const next = cur ? structuredClone(cur) : structuredClone(p.Key);
       applyUpdate(next, p.UpdateExpression, p.ExpressionAttributeNames, p.ExpressionAttributeValues);
       rows.set(id, next);
       return {};
     }
     if (type === "DeleteItem") {
-      rows.delete(p.Key.user_id.S);
+      rows.delete(keyOf(p.Key));
       return {};
+    }
+    if (type === "Query") {
+      // Solo "user_id = :u" (lo que usan nuestras Lambdas).
+      const m = /^user_id\s*=\s*(:\w+)$/.exec((p.KeyConditionExpression || "").trim());
+      if (!m) throw new Error("Query no soportada en el fake: " + p.KeyConditionExpression);
+      const u = p.ExpressionAttributeValues[m[1]].S;
+      const items = [...rows.values()].filter((it) => it.user_id?.S === u && it.item_id !== undefined);
+      return { Items: structuredClone(items) };
     }
     if (type === "Scan") {
       const items = [...rows.values()].filter((it) => evalCond(p.FilterExpression, it, p.ExpressionAttributeNames, p.ExpressionAttributeValues));

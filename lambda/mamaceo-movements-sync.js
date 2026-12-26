@@ -15,6 +15,7 @@ import { getMethod, getUserId } from "./_shared/auth.mjs";
 import { randomToken } from "./_shared/token.mjs";
 import { isNonEmptyString } from "./_shared/validate.mjs";
 import { getAccess, hasAccess, sdkStore, identityFromClaims, EXPIRED_BODY } from "./_shared/access.mjs";
+import { orgDomain, normalizeTrustedList } from "./_shared/mailTrust.mjs";
 
 const dynamo = new DynamoDBClient({ region: process.env.AWS_REGION || "us-east-1" });
 const TOKENS_TABLE = process.env.TOKENS_TABLE || "mamaceo_inbound_tokens";
@@ -33,6 +34,20 @@ async function findExistingToken(userId) {
     Key: marshall({ token: `by_user#${userId}` }),
   }));
   return mirror.Item ? unmarshall(mirror.Item).realToken : null;
+}
+
+const TRUSTED_KEY = "settings#trusted";
+
+async function readTrusted(userId) {
+  const r = await dynamo.send(new GetItemCommand({ TableName: PENDING_TABLE, Key: marshall({ user_id: userId, item_id: TRUSTED_KEY }) }));
+  return r.Item ? normalizeTrustedList(unmarshall(r.Item).domains) : [];
+}
+
+async function writeTrusted(userId, domains) {
+  await dynamo.send(new PutItemCommand({
+    TableName: PENDING_TABLE,
+    Item: marshall({ user_id: userId, item_id: TRUSTED_KEY, domains: normalizeTrustedList(domains), updatedAt: Date.now() }),
+  }));
 }
 
 export const handler = async (event) => {
@@ -75,8 +90,29 @@ export const handler = async (event) => {
         KeyConditionExpression: "user_id = :u",
         ExpressionAttributeValues: marshall({ ":u": userId }),
       }));
-      const items = (result.Items || []).map(unmarshall).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      return respond(200, { pending: items }, event, METHODS);
+      const all = (result.Items || []).map(unmarshall);
+      // La tabla también guarda ajustes (settings#), huellas (seen#) y códigos de Gmail.
+      const pending = all
+        .filter((i) => typeof i.item_id === "string" && i.item_id.startsWith("pend#"))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      const gmailConfirm = all
+        .filter((i) => typeof i.item_id === "string" && i.item_id.startsWith("gmailconfirm#"))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0] || null;
+      const trustedItem = all.find((i) => i.item_id === TRUSTED_KEY);
+      const trusted = trustedItem ? normalizeTrustedList(trustedItem.domains) : [];
+      return respond(200, { pending, trusted, gmailConfirm }, event, METHODS);
+    }
+
+    // ── "Este es mi banco": desde ahora sus correos firmados entran solos ──
+    if (action === "trust-sender" || action === "untrust-sender") {
+      const domain = orgDomain(body.domain);
+      if (!domain) return respond(400, { error: "Dominio inválido" }, event, METHODS);
+      const current = await readTrusted(userId);
+      const next = action === "trust-sender"
+        ? [...new Set([...current, domain])]
+        : current.filter((d) => d !== domain);
+      await writeTrusted(userId, next);
+      return respond(200, { trusted: normalizeTrustedList(next) }, event, METHODS);
     }
 
     // ── Descartar (o marcar confirmado) un pendiente ──────────────────────
@@ -85,7 +121,7 @@ export const handler = async (event) => {
     // esta Lambda solo quita el pendiente de la cola una vez resuelto.
     if (action === "discard" || action === "confirm") {
       const { itemId } = body;
-      if (!isNonEmptyString(itemId, 200)) return respond(400, { error: "Falta itemId" }, event, METHODS);
+      if (!isNonEmptyString(itemId, 200) || !/^(pend|gmailconfirm)#/.test(itemId)) return respond(400, { error: "Falta itemId" }, event, METHODS);
       await dynamo.send(new DeleteItemCommand({ TableName: PENDING_TABLE, Key: marshall({ user_id: userId, item_id: itemId }) }));
       return respond(200, { ok: true }, event, METHODS);
     }
