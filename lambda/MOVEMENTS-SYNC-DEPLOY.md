@@ -1,9 +1,24 @@
 # Desplegar "Movimientos por correo" (sincronización bancaria)
 
-Deja que la usuaria reenvíe las notificaciones de su banco a una dirección
-única, una IA extrae el movimiento, y cae en una bandeja de revisión — nunca
-se crea un movimiento real sin que ella lo confirme. Ver el modelo de
-confianza completo en el encabezado de `lambda/mamaceo-inbound-mail.js`.
+La usuaria reenvía las notificaciones de su banco a una dirección única y
+una IA extrae el movimiento. Desde 2026-12:
+- Si el correo trae la firma DKIM real del banco (lo comprueba SES) y ella ya
+  marcó ese banco como "mi banco", el movimiento **entra solo** a sus finanzas
+  (con aviso y "Deshacer" en la app).
+- La primera vez que llega un banco nuevo, la app pregunta "¿Este es tu banco?".
+- Lo que no se puede verificar, o se parece a algo que ella ya dictó, queda en
+  "por revisar".
+- El correo de confirmación de reenvío de Gmail se detecta y su código aparece
+  dentro de la app.
+
+Ver el modelo de confianza completo en el encabezado de
+`lambda/mamaceo-inbound-mail.js` y en `lambda/_shared/mailTrust.mjs`.
+
+**Verificación obligatoria después de desplegar:** reenvía una notificación
+real de un banco y revisa en CloudWatch de `mamaceo-inbound-mail` que diga
+"(por revisar) <dominio del banco>" y, después de tocar "Sí, es mi banco", que
+el siguiente diga "(entra solo)". Si SES no agrega la cabecera
+`Authentication-Results`, todo queda en "por revisar" (falla del lado seguro).
 
 ⚠️ **Usa un subdominio dedicado (`mov.mamaceoapp.co`), nunca el dominio raíz
 `mamaceoapp.co`.** Si `mamaceoapp.co` ya recibe correo tuyo (`hola@...`,
@@ -47,6 +62,10 @@ subdominio nuevo tiene su propio MX independiente y no toca nada existente.
 
 3. No lo hagas público — solo SES (por la policy) y la Lambda (por su rol
    IAM) deben poder leer/escribir ahí.
+4. **Regla de ciclo de vida:** S3 → bucket → Management → Create lifecycle
+   rule → toda la carpeta `raw/` → *Expire current versions of objects* a los
+   **7 días**. La política de privacidad dice que el correo original se guarda
+   solo de forma temporal.
 
 ## 3. Regla de recepción de SES
 
@@ -135,8 +154,13 @@ zip -r /tmp/mamaceo-inbound-mail.zip . -x "package*.json"
     },
     {
       "Effect": "Allow",
-      "Action": ["dynamodb:PutItem", "dynamodb:UpdateItem"],
+      "Action": ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"],
       "Resource": "arn:aws:dynamodb:us-east-1:<ACCOUNT_ID>:table/mamaceo_pending_movements"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "dynamodb:GetItem",
+      "Resource": "arn:aws:dynamodb:us-east-1:<ACCOUNT_ID>:table/user_states"
     }
   ]
 }
@@ -154,10 +178,11 @@ zip -r /tmp/mamaceo-inbound-mail.zip . -x "package*.json"
 1. Reenvía manualmente un correo de notificación bancaria real (o uno de
    prueba con texto similar) a `<tu-token>@mov.mamaceoapp.co`.
 2. Revisa CloudWatch Logs de `mamaceo-inbound-mail` — debe loguear
-   "Movimiento pendiente creado para <userId>" (o la razón de descarte si
-   no lo reconoció).
-3. Desde la app, la bandeja "Por confirmar" de Mis Finanzas debe mostrar el
-   movimiento extraído.
+   "Movimiento creado para <userId> (por revisar) <dominio>" (o la razón de
+   descarte si no lo reconoció).
+3. Desde la app, Mis Finanzas debe preguntar "¿Este correo es de tu banco?".
+   Al tocar "Sí, es mi banco", el siguiente correo de ese banco debe loguear
+   "(entra solo)" y aparecer en sus movimientos sin tocar nada.
 4. Manda un correo que NO sea de un banco (ej. un boletín cualquiera) — debe
    descartarse sin crear nada (`is_transaction: false` en los logs).
 5. Confirma que sin el token correcto (a una dirección inventada del mismo
