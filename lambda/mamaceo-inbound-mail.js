@@ -33,7 +33,7 @@ const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY;
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const CLAUDE_MODEL = "claude-haiku-4-5-20251001";
 
-const EMAILS_PER_USER_PER_DAY = 100; // generoso para uso real, bajo para frenar un token filtrado usado para spam
+const EMAILS_PER_USER_PER_DAY = 30; // ninguna mamá real recibe más de 30 correos del banco al día; acota el costo de IA
 const MAX_BODY_CHARS = 6000;
 const PENDING_TTL_DAYS = 30; // si nunca lo revisa, se autoelimina — no acumulamos contenido de correos bancarios indefinidamente
 const SEEN_TTL_DAYS = 90;    // huellas para no duplicar el mismo correo reenviado dos veces
