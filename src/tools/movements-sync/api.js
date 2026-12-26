@@ -2,7 +2,7 @@ import { callToolApi } from "../../lib/apiClient";
 
 // TODO: reemplazar con la URL real una vez creada la ruta — ver
 // lambda/MOVEMENTS-SYNC-DEPLOY.md.
-const MOVEMENTS_SYNC_URL = "https://REEMPLAZAR.execute-api.us-east-1.amazonaws.com/default/mamaceo-movements-sync";
+const MOVEMENTS_SYNC_URL = "https://p5ftnawyxe.execute-api.us-east-1.amazonaws.com/default/mamaceo-movements-sync";
 
 // Mientras la URL siga siendo el marcador, la app no muestra la conexión
 // con el correo (evita el "Failed to fetch" antes de desplegar el backend).
