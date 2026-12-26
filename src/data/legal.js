@@ -83,8 +83,12 @@ export const politicaDePrivacidad = [
     texto: "El número de WhatsApp que proporciones durante el registro se usa exclusivamente para: (a) seguimiento personalizado durante tu período de prueba gratuita; (b) notificaciones relevantes del servicio; (c) atención al cliente a tu solicitud.\n\nNo lo compartiremos con terceros con fines comerciales ni lo usaremos para publicidad masiva sin tu consentimiento. Puedes solicitar su eliminación escribiendo a ayuda@umpacademy.co.",
   },
   {
+    titulo: "4.1 Notificaciones bancarias reenviadas (opcional)",
+    texto: "Si decides conectar tu correo, tú misma configuras en tu proveedor de correo (Gmail, Outlook u otro) que se reenvíen a una dirección privada de Mamá CEO las notificaciones de movimientos de tu banco. Mamá CEO nunca accede a tu bandeja de entrada ni a tus otros correos: solo recibe lo que tu correo reenvía.\n\nDe cada notificación extraemos con inteligencia artificial el tipo de movimiento (ingreso o gasto), el monto, la fecha, una descripción corta y el banco remitente, para registrarlo en tus finanzas. El correo original se guarda de forma temporal solo para procesarlo y los datos pendientes de revisión se eliminan solos a los 30 días. Puedes dejar de enviarlos en cualquier momento quitando la regla de reenvío en tu correo, y eliminar los movimientos registrados desde la app.",
+  },
+  {
     titulo: "5. Proveedores de servicios (encargados del tratamiento)",
-    texto: "Para operar Mamá CEO App compartimos datos con terceros que actúan como encargados del tratamiento:\n\n• Amazon Web Services (AWS): almacenamiento, autenticación (Cognito) y bases de datos\n• Hotmart: procesamiento de pagos y gestión de compradores\n• Meta (WhatsApp Business API): canal de comunicación con usuarias\n• Anthropic (Claude AI): modelo de IA usado en los asistentes de atención\n\nTodos están sujetos a estrictas obligaciones de confidencialidad y solo procesan datos conforme a las instrucciones de UMP S.A.S.",
+    texto: "Para operar Mamá CEO App compartimos datos con terceros que actúan como encargados del tratamiento:\n\n• Amazon Web Services (AWS): almacenamiento, autenticación (Cognito) y bases de datos\n• Hotmart: procesamiento de pagos y gestión de compradores\n• Meta (WhatsApp Business API): canal de comunicación con usuarias\n• Anthropic (Claude AI): modelo de IA usado en los asistentes y para leer las notificaciones bancarias que decidas reenviar\n\nTodos están sujetos a estrictas obligaciones de confidencialidad y solo procesan datos conforme a las instrucciones de UMP S.A.S.",
   },
   {
     titulo: "6. Seguridad de los Datos",

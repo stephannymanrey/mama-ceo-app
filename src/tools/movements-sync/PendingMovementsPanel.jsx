@@ -1,138 +1,189 @@
-import { useState, useEffect } from "react";
-import { getMyAddress, listPending, resolvePending } from "./api";
-import { ANT_KINDS } from "../home-finance/financeHelpers";
+import { useState } from "react";
+import { ANT_KINDS, SOURCE_LABEL } from "../home-finance/financeHelpers";
+import ConnectEmailWizard from "./ConnectEmailWizard";
 import "./PendingMovementsPanel.css";
 
 /**
- * Bandeja de movimientos detectados por correo, pendientes de confirmar.
- * Sigue el contrato de src/tools/README.md: no toca localStorage ni el
- * guardado general — recibe onConfirmToHome/onConfirmToBusiness de App.jsx
- * para que la creación del movimiento real reuse la forma de datos que ya
- * usan homeBudget/movements.
- *
- * Diseñada para incrustarse dentro de una pantalla existente (Mis Finanzas),
- * no es una vista de página completa como InvoicingTool.
+ * Mi correo conectado: estado de la conexión y lo que quedó "por revisar".
+ * Los datos vienen de useEmailSync (App.jsx), que además agrega solos los
+ * movimientos firmados por un banco de confianza. Aquí solo se decide lo
+ * que necesita a la usuaria:
+ *  - "¿Este es tu banco?" la primera vez que llega un banco nuevo,
+ *  - "¿Es el mismo?" cuando se parece a algo que ya dictó o escribió,
+ *  - lo que no se pudo verificar.
+ * onConfirmToHome/onConfirmToBusiness (App.jsx) crean el movimiento real.
  */
-export default function PendingMovementsPanel({ money, currency, budgetCats = [], onConfirmToHome, onConfirmToBusiness }) {
-  const [address, setAddress] = useState("");
-  const [pending, setPending] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [showInstructions, setShowInstructions] = useState(false);
-  const [copied, setCopied] = useState(false);
+export default function PendingMovementsPanel({ sync, money, currency, budgetCats = [], onConfirmToHome, onConfirmToBusiness }) {
+  const [wizardOpen, setWizardOpen] = useState(false);
   const [resolving, setResolving] = useState(null);
+  const [error, setError] = useState("");
+  const [showBanks, setShowBanks] = useState(false);
 
-  const load = async () => {
-    setLoading(true);
-    setError("");
-    const [addrRes, pendingRes] = await Promise.all([getMyAddress(), listPending()]);
-    if (addrRes.error || pendingRes.error) setError(addrRes.error || pendingRes.error);
-    else {
-      setAddress(addrRes.address || "");
-      setPending(pendingRes.pending || []);
-    }
-    setLoading(false);
-  };
+  if (!sync?.active || !sync.loaded) return null;
+  const { pending, trusted, gmailConfirm, connected } = sync;
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial al montar
-  useEffect(() => { load(); }, []);
+  const fmt = (n) => (money ? money.format(n) : `${currency} ${Number(n || 0).toFixed(2)}`);
 
-  const copyAddress = async () => {
-    try { await navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 2000); }
-    catch { /* clipboard no disponible, no es crítico */ }
-  };
-
-  const resolve = async (item, destination) => {
+  const add = async (item, destination) => {
     setResolving(item.item_id);
-    // onConfirmTo* puede devolver false si el plan de la usuaria bloqueó la
-    // creación (ej. límite de movimientos) — en ese caso lo dejamos en la
-    // bandeja para que lo intente de nuevo, no lo marcamos como resuelto.
-    let created = true;
-    if (destination === "home") created = onConfirmToHome?.(item) !== false;
-    else if (destination === "business") created = onConfirmToBusiness?.(item) !== false;
-    if (!created) { setResolving(null); return; }
-    const res = await resolvePending(item.item_id, destination !== "discard");
+    setError("");
+    // onConfirmTo* devuelve false si el plan bloqueó la creación: se queda en la bandeja.
+    const created = destination === "home" ? onConfirmToHome?.(item) !== false : onConfirmToBusiness?.(item) !== false;
+    if (created) {
+      const res = await sync.resolve(item, true);
+      if (res.error) setError(res.error);
+    }
     setResolving(null);
-    if (res.error) { setError(res.error); return; }
-    setPending((prev) => prev.filter((p) => p.item_id !== item.item_id));
   };
 
-  // Confirmar todo a Hogar sigue siendo una decisión explícita de la usuaria
-  // (un toque, viendo la lista) — no se agrega nada sin que ella lo vea.
-  const resolveAllHome = async () => {
-    for (const item of [...pending]) {
-      // secuencial a propósito: cada confirmación usa ids basados en Date.now()
-      await resolve(item, "home");
+  const discard = async (item) => {
+    setResolving(item.item_id);
+    const res = await sync.resolve(item, false);
+    if (res.error) setError(res.error);
+    setResolving(null);
+  };
+
+  // "Sí, es mi banco": confía en el dominio y agrega este y los demás verificados del mismo banco.
+  const trustBank = async (item) => {
+    setResolving(item.item_id);
+    setError("");
+    const res = await sync.trust(item.bankDomain);
+    if (res.error) { setError(res.error); setResolving(null); return; }
+    const same = pending.filter((p) => p.verified && p.bankDomain === item.bankDomain && !p._dup);
+    for (const p of same) {
+      // secuencial a propósito: cada movimiento usa un id basado en Date.now()
+      if (onConfirmToHome?.(p) !== false) await sync.resolve(p, true);
     }
+    setResolving(null);
   };
 
   const describeClass = (item) => {
     if (item.type === "income") return null;
     const cat = budgetCats.find((c) => c.key === item.category);
     const ant = item.antKind ? ANT_KINDS.find((k) => k.key === item.antKind) : null;
-    const parts = [];
-    if (ant) parts.push(`🐜 Hormiga · ${ant.label}`);
-    if (cat) parts.push(`${cat.emoji} ${cat.label}`);
-    return parts.join(" · ") || null;
+    return [ant && `🐜 Hormiga · ${ant.label}`, cat && `${cat.emoji} ${cat.label}`].filter(Boolean).join(" · ") || null;
   };
 
-  const fmt = (n) => (money ? money.format(n) : `${currency} ${Number(n || 0).toFixed(2)}`);
+  const Head = ({ item }) => (
+    <>
+      <div className="pms-item-info">
+        <span className={`pms-badge pms-badge--${item.type}`}>{item.type === "income" ? "Entró" : "Salió"}</span>
+        <span className="pms-item-amount">{fmt(item.amount)}</span>
+        <span className="pms-item-desc">{item.description}</span>
+        {item.date && <span className="pms-item-date">{item.date.slice(8, 10)}/{item.date.slice(5, 7)}</span>}
+      </div>
+      {describeClass(item) && <p className="pms-item-class">{describeClass(item)}</p>}
+    </>
+  );
 
-  if (loading) return null; // no ocupar espacio mientras carga, no es una pantalla principal
+  const dupItems = pending.filter((p) => p._dup);
+  const askBank = pending.filter((p) => !p._dup && p.verified && p.bankDomain && !trusted.includes(p.bankDomain));
+  const askBankFirst = [...new Map(askBank.map((p) => [p.bankDomain, p])).values()];
+  const others = pending.filter((p) => !p._dup && !askBank.includes(p));
 
   return (
-    <div className="pms-panel">
+    <section className="pms-panel" aria-labelledby="pms-title">
       <div className="pms-head">
-        <p className="pms-title">📧 Movimientos por correo {pending.length > 0 && <span className="pms-count">{pending.length}</span>}</p>
-        <button type="button" className="pms-config-btn" onClick={() => setShowInstructions((v) => !v)}>
-          {showInstructions ? "Ocultar" : "Configurar"}
+        <div>
+          <p id="pms-title" className="pms-title">
+            📧 {connected ? "Tu correo está conectado" : "Conecta tu correo"}
+            {pending.length > 0 && <span className="pms-count" aria-label={`${pending.length} por revisar`}>{pending.length}</span>}
+          </p>
+          <p className="pms-sub">
+            {connected
+              ? "Lo que llega de tu banco se registra solo."
+              : "Tus ingresos y gastos del banco se registran solos, sin que tengas que anotarlos."}
+          </p>
+        </div>
+        <button type="button" className={connected ? "pms-config-btn" : "hf-btn hf-btn--accent"} onClick={() => setWizardOpen(true)}>
+          {connected ? "Ajustes" : "Conectar"}
         </button>
       </div>
 
-      {error && <p className="pms-error">{error}</p>}
+      {error && <p className="pms-error" role="alert">{error}</p>}
 
-      {showInstructions && (
-        <div className="pms-instructions">
-          <p>Reenvía las notificaciones de tu banco a esta dirección — nosotros nunca accedemos a tu correo, tú decides qué reenviar:</p>
-          <div className="pms-address-row">
-            <code className="pms-address">{address}</code>
-            <button type="button" onClick={copyAddress}>{copied ? "✓ Copiado" : "Copiar"}</button>
-          </div>
-          <p className="pms-hint">
-            En Gmail: Configuración → Ver todos los ajustes → Filtros y direcciones bloqueadas → Crear un filtro
-            (De: el correo de notificaciones de tu banco) → Reenviar a → agrega esta dirección.
-            Abi lee cada notificación, separa ingresos de gastos y detecta los gastos hormiga. Aparecen aquí para que los confirmes con un toque — nunca se agregan solos.
-          </p>
+      {gmailConfirm && !wizardOpen && (
+        <div className="pms-code-banner">
+          <span>Gmail te mandó un código para confirmar el reenvío{gmailConfirm.code ? `: ${gmailConfirm.code}` : ""}.</span>
+          <button type="button" className="pms-text-btn" onClick={() => setWizardOpen(true)}>Ver cómo confirmarlo</button>
         </div>
       )}
 
-      {pending.length > 1 && (
-        <button type="button" className="pms-all-btn" disabled={!!resolving} onClick={resolveAllHome}>
-          Agregar los {pending.length} a Hogar
-        </button>
+      {connected && (
+        <div className="pms-banks">
+          <button type="button" className="pms-text-btn" aria-expanded={showBanks} onClick={() => setShowBanks((v) => !v)}>
+            {trusted.length === 1 ? "1 banco de confianza" : `${trusted.length} bancos de confianza`} {showBanks ? "▲" : "▼"}
+          </button>
+          {showBanks && (
+            <ul className="pms-bank-list">
+              {trusted.map((d) => (
+                <li key={d}><span>{d}</span>
+                  <button type="button" className="pms-text-btn" onClick={() => sync.untrust(d)} aria-label={`Dejar de confiar en ${d}`}>Quitar</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
 
-      {pending.length > 0 && (
+      {askBankFirst.length > 0 && (
         <div className="pms-list">
-          {pending.map((item) => (
-            <div key={item.item_id} className="pms-item">
-              <div className="pms-item-info">
-                <span className={`pms-badge pms-badge--${item.type}`}>{item.type === "income" ? "Ingreso" : "Gasto"}</span>
-                <span className="pms-item-amount">{fmt(item.amount)}</span>
-                <span className="pms-item-desc">{item.description}</span>
-                {item.date && <span className="pms-item-date">{item.date}</span>}
+          {askBankFirst.map((item) => {
+            const count = askBank.filter((p) => p.bankDomain === item.bankDomain).length;
+            return (
+              <div key={item.item_id} className="pms-item pms-item--ask">
+                <p className="pms-ask">¿Este correo es de <strong>tu banco</strong>? <span className="pms-domain">{item.bankDomain}</span></p>
+                <Head item={item} />
+                {count > 1 && <p className="pms-item-source">y {count - 1} movimiento{count > 2 ? "s" : ""} más de este banco</p>}
+                <div className="pms-item-actions">
+                  <button type="button" className="pms-yes" disabled={resolving === item.item_id} onClick={() => trustBank(item)}>Sí, es mi banco</button>
+                  <button type="button" disabled={resolving === item.item_id} onClick={() => discard(item)}>No es mío</button>
+                </div>
+                <p className="pms-item-source">Si dices que sí, lo que llegue de {item.bankDomain} entra solo de ahora en adelante.</p>
               </div>
-              {describeClass(item) && <p className="pms-item-class">{describeClass(item)}</p>}
-              {item.fromAddress && <p className="pms-item-source">de {item.fromAddress}</p>}
+            );
+          })}
+        </div>
+      )}
+
+      {dupItems.length > 0 && (
+        <div className="pms-list">
+          {dupItems.map((item) => (
+            <div key={item.item_id} className="pms-item pms-item--dup">
+              <p className="pms-ask">¿Es el mismo que ya registraste?</p>
+              <Head item={item} />
+              <p className="pms-item-source">
+                Ya tienes "{item._dup.description}" por {fmt(item._dup.amount)}
+                {item._dup.source ? ` · ${SOURCE_LABEL[item._dup.source] || ""}` : ""}
+              </p>
               <div className="pms-item-actions">
-                <button type="button" disabled={resolving === item.item_id} onClick={() => resolve(item, "home")}>Agregar a Hogar</button>
-                <button type="button" disabled={resolving === item.item_id} onClick={() => resolve(item, "business")}>Agregar a Negocio</button>
-                <button type="button" className="pms-discard" disabled={resolving === item.item_id} onClick={() => resolve(item, "discard")}>Descartar</button>
+                <button type="button" className="pms-yes" disabled={resolving === item.item_id} onClick={() => discard(item)}>Sí, es el mismo</button>
+                <button type="button" disabled={resolving === item.item_id} onClick={() => add(item, "home")}>No, agrégalo</button>
               </div>
             </div>
           ))}
         </div>
       )}
-    </div>
+
+      {others.length > 0 && (
+        <div className="pms-list">
+          {others.map((item) => (
+            <div key={item.item_id} className="pms-item">
+              <Head item={item} />
+              <p className="pms-item-source">
+                {item.verified ? `de ${item.bankDomain}` : `No pudimos comprobar que venga del banco${item.fromAddress ? ` (${item.fromAddress})` : ""}. Revísalo.`}
+              </p>
+              <div className="pms-item-actions">
+                <button type="button" disabled={resolving === item.item_id} onClick={() => add(item, "home")}>Agregar a Hogar</button>
+                <button type="button" disabled={resolving === item.item_id} onClick={() => add(item, "business")}>Agregar a Negocio</button>
+                <button type="button" className="pms-discard" disabled={resolving === item.item_id} onClick={() => discard(item)}>Descartar</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {wizardOpen && <ConnectEmailWizard sync={sync} onClose={() => setWizardOpen(false)} />}
+    </section>
   );
 }

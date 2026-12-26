@@ -1,13 +1,30 @@
 import { useState, useRef, useEffect } from "react";
-import { ANT_KINDS, ANT_KIND_KEYS, parseMoneyTextLocal, guessCatKey } from "./financeHelpers";
+import { ANT_KINDS, ANT_KIND_KEYS, parseMoneyTextLocal, guessCatKey, SOURCE_LABEL } from "./financeHelpers";
 
 /**
- * Dictado de ingresos y gastos: "Me pagaron 350 mil de Andrea, gasté 12 mil en
- * café y 25 mil en Rappi". Abi (Claude) separa cada movimiento y detecta los
- * gastos hormiga; si la IA no responde se usa el parser local. Nunca guarda
- * nada sin que la usuaria lo revise (mismo principio que WeeklyDump).
+ * Dictado de ingresos, gastos y deudas: "Me pagaron 350 mil en efectivo,
+ * gasté 20 mil en el mercado y aboné 200 mil a la tarjeta". Abi (Claude)
+ * separa cada movimiento, detecta gastos hormiga, deudas nuevas y abonos;
+ * si la IA no responde se usa el parser local. Nunca guarda nada sin que la
+ * usuaria lo revise (mismo principio que WeeklyDump).
+ *
+ * findDuplicate(item) → fila ya registrada que se parece (p. ej. llegó del
+ * correo). Esos quedan desmarcados para no contarlos dos veces.
  */
-export default function VoiceMoneyModal({ onClose, callAi, budgetCats, onConfirm }) {
+const TYPES = [
+  { key: "income", label: "Entró" },
+  { key: "expense", label: "Salió" },
+  { key: "debt_new", label: "Deuda nueva" },
+  { key: "debt_payment", label: "Abono" },
+];
+const METHOD_LABEL = { efectivo: "💵 efectivo", transferencia: "🔁 transferencia", tarjeta: "💳 tarjeta", "otro banco": "🏦 otro banco" };
+
+function localToday() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export default function VoiceMoneyModal({ onClose, callAi, budgetCats, onConfirm, debts = [], findDuplicate }) {
   const [step, setStep] = useState("talk"); // "talk" | "review"
   const [text, setText] = useState("");
   const [items, setItems] = useState([]);
@@ -48,9 +65,10 @@ export default function VoiceMoneyModal({ onClose, callAi, budgetCats, onConfirm
     recognitionRef.current?.stop();
     setLoading(true);
     setError("");
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localToday();
     let parsed = null;
-    const res = callAi ? await callAi("parseFinance", { text: text.trim(), today }) : { error: "sin IA" };
+    const debtRefs = debts.map((d) => ({ id: d.id, name: d.name }));
+    const res = callAi ? await callAi("parseFinance", { text: text.trim(), today, debts: debtRefs }) : { error: "sin IA" };
     if (!res.error && Array.isArray(res.items)) parsed = res.items;
     let fallback = false;
     if (!parsed || parsed.length === 0) {
@@ -64,17 +82,28 @@ export default function VoiceMoneyModal({ onClose, callAi, budgetCats, onConfirm
     }
     setUsedFallback(fallback);
     setItems(parsed.map((it, i) => {
-      const isIncome = it.type === "income";
-      const catKey = isIncome ? null : (validCat(it.catKey) ? it.catKey : guessCatKey(it.description));
-      const antKind = !isIncome && it.isAnt ? (ANT_KIND_KEYS.includes(it.antKind) ? it.antKind : "otros") : null;
-      return { _id: i, include: true, type: isIncome ? "income" : "expense", amount: Number(it.amount) || 0,
-        description: it.description || "", date: it.date || today, catKey, antKind };
+      const type = TYPES.some((t) => t.key === it.type) ? it.type : "expense";
+      const isExpense = type === "expense";
+      const catKey = isExpense ? (validCat(it.catKey) ? it.catKey : guessCatKey(it.description)) : null;
+      const antKind = isExpense && it.isAnt ? (ANT_KIND_KEYS.includes(it.antKind) ? it.antKind : "otros") : null;
+      const debtId = type === "debt_payment" && debts.some((d) => String(d.id) === String(it.debtId)) ? String(it.debtId) : "";
+      const base = { _id: i, type, amount: Number(it.amount) || 0, description: it.description || "", date: it.date || today,
+        catKey, antKind, method: it.method || null, debtId, debtName: it.debtName || "",
+        monthlyPayment: it.monthlyPayment || "", installments: it.installments || "" };
+      const dup = (type === "income" || type === "expense") && findDuplicate ? findDuplicate(base) : null;
+      return { ...base, dup, include: !dup };
     }));
     setStep("review");
   };
 
   const update = (id, patch) => setItems((cur) => cur.map((it) => (it._id === id ? { ...it, ...patch } : it)));
-  const selected = items.filter((it) => it.include && it.amount > 0);
+  const selected = items.filter((it) => it.include && it.amount > 0 && (it.type !== "debt_new" || (it.debtName || it.description).trim()));
+  const setType = (it, type) => update(it._id, {
+    type,
+    catKey: type === "expense" ? (it.catKey || guessCatKey(it.description)) : null,
+    antKind: type === "expense" ? it.antKind : null,
+    debtName: it.debtName || (type === "debt_new" ? it.description : ""),
+  });
 
   const confirm = () => {
     onConfirm(selected);
@@ -100,8 +129,11 @@ export default function VoiceMoneyModal({ onClose, callAi, budgetCats, onConfirm
               <span>{listening ? "Te escucho… toca para terminar" : "Toca para hablar"}</span>
             </button>
             <textarea className="hf-textarea" rows={4} value={text} onChange={(e) => setText(e.target.value)}
-              placeholder="Ej: Me pagaron 350 mil de Andrea, gasté 12 mil en café y 25 mil en Rappi" />
-            <p className="hf-hint">Puedes decir varios movimientos seguidos. Abi separa ingresos, gastos y gastos hormiga.</p>
+              placeholder="Ej: Me pagaron 350 mil en efectivo, gasté 20 mil en el mercado y aboné 200 mil a la tarjeta" />
+            <p className="hf-hint">
+              Úsalo para lo que no te llega al correo: efectivo, otro banco, una deuda nueva o un abono.
+              Puedes decir varias cosas seguidas.
+            </p>
             {error && <p className="hf-error">{error}</p>}
             <button type="button" className="hf-btn hf-btn--primary hf-btn--block" disabled={!text.trim() || loading} onClick={analyze}>
               {loading ? "Abi está organizando…" : "Organizar movimientos"}
@@ -118,18 +150,48 @@ export default function VoiceMoneyModal({ onClose, callAi, budgetCats, onConfirm
                       <input type="checkbox" checked={it.include} onChange={(e) => update(it._id, { include: e.target.checked })} />
                       <span className="hf-sr-only">Incluir</span>
                     </label>
-                    <div className="hf-seg" role="group" aria-label="Tipo de movimiento">
-                      <button type="button" className={it.type === "income" ? "hf-seg-on hf-seg-on--in" : ""}
-                        onClick={() => update(it._id, { type: "income", catKey: null, antKind: null })}>Ingreso</button>
-                      <button type="button" className={it.type === "expense" ? "hf-seg-on" : ""}
-                        onClick={() => update(it._id, { type: "expense", catKey: it.catKey || guessCatKey(it.description) })}>Gasto</button>
+                    <div className="hf-seg hf-seg--wrap" role="group" aria-label="Tipo de movimiento">
+                      {TYPES.map((t) => (
+                        <button key={t.key} type="button" aria-pressed={it.type === t.key}
+                          className={it.type === t.key ? `hf-seg-on${t.key === "income" ? " hf-seg-on--in" : ""}` : ""}
+                          onClick={() => setType(it, t.key)}>{t.label}</button>
+                      ))}
                     </div>
                     <input className="hf-input hf-input--amt" inputMode="decimal" aria-label="Monto"
                       value={it.amount ? Number(it.amount).toLocaleString("en-US") : ""}
                       onChange={(e) => update(it._id, { amount: Number(e.target.value.replace(/[^0-9.]/g, "")) || 0 })} />
                   </div>
-                  <input className="hf-input" aria-label="Descripción" value={it.description}
-                    onChange={(e) => update(it._id, { description: e.target.value })} />
+                  {it.dup && (
+                    <p className="hf-dup-note">
+                      Ya está registrado: "{it.dup.description}"{it.dup.source ? ` (${SOURCE_LABEL[it.dup.source] || ""})` : ""}.
+                      Márcalo solo si es otro distinto.
+                    </p>
+                  )}
+                  {it.type === "debt_new" ? (
+                    <>
+                      <input className="hf-input" aria-label="Nombre de la deuda" placeholder="Nombre, ej. Tarjeta Falabella"
+                        value={it.debtName} onChange={(e) => update(it._id, { debtName: e.target.value })} />
+                      <div className="hf-review-row hf-review-row--wrap">
+                        <input className="hf-input hf-input--sm" inputMode="decimal" aria-label="Cuota mensual" placeholder="Cuota al mes (opcional)"
+                          value={it.monthlyPayment ? Number(it.monthlyPayment).toLocaleString("en-US") : ""}
+                          onChange={(e) => update(it._id, { monthlyPayment: Number(e.target.value.replace(/[^0-9.]/g, "")) || "" })} />
+                        <input className="hf-input hf-input--sm" inputMode="numeric" aria-label="Número de cuotas" placeholder="N.º de cuotas (opcional)"
+                          value={it.installments || ""} onChange={(e) => update(it._id, { installments: Number(e.target.value.replace(/\D/g, "")) || "" })} />
+                      </div>
+                      <p className="hf-hint">Se agrega a tus deudas. No cuenta como gasto: el gasto son los abonos.</p>
+                    </>
+                  ) : (
+                    <input className="hf-input" aria-label="Descripción" value={it.description}
+                      onChange={(e) => update(it._id, { description: e.target.value })} />
+                  )}
+                  {it.type === "debt_payment" && (
+                    <select className="hf-input hf-input--sm" aria-label="¿A qué deuda?" value={it.debtId}
+                      onChange={(e) => update(it._id, { debtId: e.target.value })}>
+                      <option value="">{debts.length ? "¿A qué deuda? (si no está, se guarda como gasto)" : "No tienes deudas registradas: se guarda como gasto"}</option>
+                      {debts.map((d) => <option key={d.id} value={String(d.id)}>{d.name}</option>)}
+                    </select>
+                  )}
+                  {it.method && <span className="hf-chip">{METHOD_LABEL[it.method] || it.method}</span>}
                   {it.type === "expense" && (
                     <div className="hf-review-row hf-review-row--wrap">
                       <select className="hf-input hf-input--sm" aria-label="Categoría" value={it.catKey || "hogar"}

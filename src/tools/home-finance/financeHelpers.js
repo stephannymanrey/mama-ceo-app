@@ -165,3 +165,55 @@ export function addMonthsLabel(months) {
   d.setMonth(d.getMonth() + months);
   return d.toLocaleDateString("es-CO", { month: "long", year: "numeric" });
 }
+
+// ─── Correo + voz sin duplicados ─────────────────────────────────────────
+// Un movimiento del hogar "parecido" a otro: mismo sentido (entra / sale),
+// mismo monto (±1 %) y fechas a 2 días o menos. Sirve para no contar dos
+// veces lo que llegó del correo y lo que ella dictó o escribió.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const isIncomeRow = (row) => row.type === "Ingreso" || row.type === "income";
+const dayOf = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? Date.parse(iso + "T12:00:00") : NaN);
+
+export function findSimilarMovement(rows, candidate, { days = 2, exceptSource = null } = {}) {
+  const amount = Number(candidate.amount) || 0;
+  if (amount <= 0) return null;
+  const when = dayOf(candidate.date || candidate.dueDate);
+  const wantIncome = isIncomeRow(candidate);
+  for (const row of rows || []) {
+    if (!row || row.type === "Ahorro") continue;
+    if (exceptSource && row.source === exceptSource) continue;
+    if (isIncomeRow(row) !== wantIncome) continue;
+    const a = Number(row.amount) || 0;
+    if (Math.abs(a - amount) > Math.max(1, amount * 0.01)) continue;
+    const rw = dayOf(row.dueDate);
+    if (Number.isFinite(when) && Number.isFinite(rw) && Math.abs(when - rw) > days * DAY_MS) continue;
+    return row;
+  }
+  return null;
+}
+
+export const SOURCE_LABEL = { correo: "📧 desde tu correo", voz: "🎙️ dictado", manual: "✍️ a mano" };
+
+// ─── Filtro para Gmail (se importa en Configuración → Filtros) ────────────
+// Sirve para bancos de cualquier país: busca palabras de movimientos de
+// dinero en español e inglés y deja fuera promociones y redes sociales.
+// Abi descarta después lo que no sea un movimiento real.
+export const GMAIL_FILTER_QUERY = '{transacción transaccion transferencia "transferiste" "te transfirieron" "compra aprobada" "compra realizada" "realizaste una compra" "pago aprobado" "pago exitoso" "pago recibido" "recibiste" "te enviaron" "enviaste" consignación consignacion retiro abono débito debito "cargo a tu" "purchase" "payment received" "you sent" "you received" "transfer" deposit withdrawal} -category:promotions -category:social -category:forums';
+
+export function gmailFilterXml(forwardTo) {
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/'/g, "&apos;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return `<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns='http://www.w3.org/2005/Atom' xmlns:apps='http://schemas.google.com/apps/2006'>
+  <title>Mamá CEO · movimientos del banco</title>
+  <entry>
+    <category term='filter'></category>
+    <title>Mamá CEO · movimientos del banco</title>
+    <content></content>
+    <apps:property name='hasTheWord' value='${esc(GMAIL_FILTER_QUERY)}'/>
+    <apps:property name='forwardTo' value='${esc(forwardTo)}'/>
+    <apps:property name='sizeOperator' value='s_sl'/>
+    <apps:property name='sizeUnit' value='s_smb'/>
+  </entry>
+</feed>
+`;
+}

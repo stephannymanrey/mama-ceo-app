@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from "react";
+﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { awsAuth, getAwsAuthToken, isAwsConfigured, confirmAwsResetPassword, onGoogleRedirectCallback } from "./lib/awsClient";
 import { getUsageLimits, planMeetsMinimum, isToolLocked, toolMinPlan, planLabel } from "./lib/planGating";
@@ -19,12 +19,12 @@ import WeeklyDump from "./WeeklyDump";
 import SilenceCutter from "./SilenceCutter";
 import InvoicingTool from "./tools/invoicing/InvoicingTool";
 import PendingMovementsPanel from "./tools/movements-sync/PendingMovementsPanel";
-import { isMovementsSyncConfigured } from "./tools/movements-sync/api";
+import { useEmailSync } from "./tools/movements-sync/useEmailSync";
 import BudgetFundingCard from "./tools/home-finance/BudgetFundingCard";
 import AntExpensesCard from "./tools/home-finance/AntExpensesCard";
 import DebtsCard from "./tools/home-finance/DebtsCard";
 import VoiceMoneyModal from "./tools/home-finance/VoiceMoneyModal";
-import { monthOf, prevMonthKey, guessAntKind, guessCatKey, ANT_KIND_KEYS, ANT_KINDS } from "./tools/home-finance/financeHelpers";
+import { monthOf, prevMonthKey, guessAntKind, guessCatKey, ANT_KIND_KEYS, ANT_KINDS, findSimilarMovement } from "./tools/home-finance/financeHelpers";
 import "./tools/home-finance/HomeFinance.css";
 import Legal from "./Legal";
 import "./App.css";
@@ -2465,38 +2465,114 @@ export default function App() {
   // ── Confirmar un movimiento detectado por correo (ver src/tools/movements-sync) ──
   // La IA solo propone; esto es lo único que efectivamente crea el movimiento,
   // y solo se llama cuando la usuaria lo confirma a mano en la bandeja de revisión.
-  const confirmPendingToHome = (item) => {
+  // Fila de Hogar a partir de un movimiento del correo (lo usan la bandeja y la entrada automática).
+  const homeRowFromEmail = (item, id) => {
     const dueDate = item.date || getTodayInputValue();
     const description = item.description || "Movimiento detectado por correo";
     const isIncome = item.type === "income";
-    // La IA del correo sugiere categoría y si es gasto hormiga; si es un
-    // pendiente viejo (antes de esa clasificación) se infiere por palabras clave.
     const antKind = isIncome ? null
       : ANT_KIND_KEYS.includes(item.antKind) ? item.antKind
       : item.isAnt === false ? null : (item.isAnt ? "otros" : guessAntKind(description));
     const catKey = isIncome ? null : (BUDGET_CATS_DEFAULT.some(c => c.key === item.category) ? item.category : guessCatKey(description));
-    setHomeBudget((current) => [{
-      id: Date.now(), type: isIncome ? "Ingreso" : antKind ? "Gasto hormiga" : "Gasto variable", description,
+    return {
+      id, type: isIncome ? "Ingreso" : antKind ? "Gasto hormiga" : "Gasto variable", description,
       amount: Number(item.amount) || 0, dueDate, createdAt: timestampFromInputDate(dueDate),
-      linkedDebtId: null, catKey, antKind, source: "correo",
-    }, ...current]);
+      linkedDebtId: null, catKey, antKind, source: "correo", emailRef: item.item_id || null, bank: item.bankDomain || null,
+    };
+  };
+  const confirmPendingToHome = (item) => {
+    if (item.item_id && homeBudgetRef.current.some(r => r.emailRef === item.item_id)) return true; // ya estaba
+    setHomeBudget((current) => [homeRowFromEmail(item, Date.now()), ...current]);
     return true;
   };
   // Movimientos dictados a Abi, ya revisados por la usuaria en VoiceMoneyModal.
+  // Incluye deudas nuevas (van a Mis deudas) y abonos (movimiento + baja lo que falta de esa deuda).
   const confirmVoiceMoneyItems = (items) => {
     const base = Date.now();
-    const rows = items.map((it, i) => {
+    const rows = [];
+    const newDebts = [];
+    const abonos = {}; // debtId -> monto
+    items.forEach((it, i) => {
       const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(it.date || "") ? it.date : getTodayInputValue();
+      const amount = Number(it.amount) || 0;
+      const createdAt = timestampFromInputDate(dueDate);
+      if (it.type === "debt_new") {
+        newDebts.push({
+          id: base + i, name: (it.debtName || it.description || "Deuda").trim(), total: amount, paid: 0,
+          monthlyPayment: Number(it.monthlyPayment) || 0, rate: 0, payDay: null,
+          installments: Number(it.installments) || null, source: "voz", createdAt,
+        });
+        return;
+      }
+      const debt = it.type === "debt_payment" ? homeDebts.find(d => String(d.id) === String(it.debtId)) : null;
+      if (debt) {
+        abonos[debt.id] = (abonos[debt.id] || 0) + amount;
+        rows.push({ id: base + i, type: "Deuda", description: (it.description || `Abono ${debt.name}`).trim(), amount,
+          dueDate, createdAt, linkedDebtId: debt.id, catKey: "hogar", antKind: null, source: "voz" });
+        return;
+      }
       const isIncome = it.type === "income";
-      return {
+      const description = (it.description || (isIncome ? "Ingreso" : it.type === "debt_payment" ? `Abono ${it.debtName || "deuda"}` : "Gasto")).trim();
+      rows.push({
         id: base + i, type: isIncome ? "Ingreso" : it.antKind ? "Gasto hormiga" : "Gasto variable",
-        description: (it.description || (isIncome ? "Ingreso" : "Gasto")).trim(), amount: Number(it.amount) || 0,
-        dueDate, createdAt: timestampFromInputDate(dueDate), linkedDebtId: null,
+        description, amount, dueDate, createdAt, linkedDebtId: null,
         catKey: isIncome ? null : (it.catKey || "hogar"), antKind: isIncome ? null : (it.antKind || null), source: "voz",
-      };
+        method: it.method || null,
+      });
     });
-    setHomeBudget((current) => [...rows, ...current]);
+    if (rows.length) setHomeBudget((current) => [...rows, ...current]);
+    if (newDebts.length) setHomeDebts((current) => [...newDebts, ...current]);
+    if (Object.keys(abonos).length) {
+      setHomeDebts((current) => current.map(d => abonos[d.id] ? { ...d, paid: Math.min(d.total, (Number(d.paid) || 0) + abonos[d.id]) } : d));
+    }
   };
+
+  // ── Correo conectado: lo firmado por un banco de confianza entra solo ──
+  // Si se parece a algo que ella ya dictó o escribió, no se agrega: queda en
+  // la bandeja preguntando "¿Es el mismo?" (no contamos dos veces).
+  const homeBudgetRef = useRef(homeBudget);
+  useEffect(() => { homeBudgetRef.current = homeBudget; }, [homeBudget]);
+  const autoApplyEmailItems = useCallback((items) => {
+    const existing = homeBudgetRef.current;
+    const applied = [];
+    const duplicates = {};
+    const newRows = [];
+    const base = Date.now();
+    items.forEach((item, i) => {
+      if (existing.some(r => r.emailRef === item.item_id)) { applied.push(item.item_id); return; }
+      const dup = findSimilarMovement([...existing, ...newRows], { type: item.type, amount: item.amount, date: item.date || getTodayInputValue() });
+      if (dup) { duplicates[item.item_id] = { description: dup.description, amount: dup.amount, source: dup.source || "manual" }; return; }
+      newRows.push(homeRowFromEmail(item, base + i));
+      applied.push(item.item_id);
+    });
+    if (newRows.length) {
+      homeBudgetRef.current = [...newRows, ...existing];
+      setHomeBudget((current) => [...newRows, ...current]);
+    }
+    return { applied, duplicates };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const emailSync = useEmailSync({
+    enabled: !!user && awsActive && serverAccess?.status !== undefined && (serverAccess.status !== "expired" || serverAccess.enforced === false),
+    onAutoApply: autoApplyEmailItems,
+  });
+  const [emailToast, setEmailToast] = useState(null); // { ids: [emailRef], count }
+  useEffect(() => {
+    if (!emailSync.lastAuto.length) return undefined;
+    setEmailToast({ ids: emailSync.lastAuto.map(p => p.item_id), count: emailSync.lastAuto.length });
+    emailSync.clearLastAuto();
+    const t = setTimeout(() => setEmailToast(null), 9000);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emailSync.lastAuto]);
+  const undoEmailToast = () => {
+    if (!emailToast) return;
+    const ids = new Set(emailToast.ids);
+    setHomeBudget((current) => current.filter(r => !ids.has(r.emailRef)));
+    setEmailToast(null);
+  };
+  // Para el dictado: ¿ya hay algo parecido registrado (sobre todo, del correo)?
+  const findDuplicateForVoice = (candidate) => findSimilarMovement(homeBudgetRef.current, candidate);
   const deleteHomeBudgetItem = (item) => {
     if (!window.confirm(`¿Eliminar "${item.description}" (${money.format(item.amount)})?`)) return;
     setHomeBudget((current) => current.filter((x) => x.id !== item.id));
@@ -4309,6 +4385,23 @@ export default function App() {
         </div>
       )}
 
+      {/* ── Dictado a Abi (desde Finanzas o desde el dashboard) ── */}
+      {voiceMoneyOpen && (
+        <VoiceMoneyModal onClose={()=>setVoiceMoneyOpen(false)} callAi={callGemini} budgetCats={budgetCats}
+          debts={homeDebts.filter(d => (Number(d.total)||0) > (Number(d.paid)||0))}
+          findDuplicate={findDuplicateForVoice}
+          onConfirm={confirmVoiceMoneyItems}/>
+      )}
+
+      {/* ── Aviso: movimientos que entraron solos del correo ── */}
+      {emailToast && (
+        <div className="hf-toast" role="status">
+          <span>📧 {emailToast.count === 1 ? "Llegó 1 movimiento" : `Llegaron ${emailToast.count} movimientos`} de tu correo</span>
+          <button type="button" onClick={()=>{setActiveView("home");setHomeTab(3);setEmailToast(null);}}>Ver</button>
+          <button type="button" onClick={undoEmailToast}>Deshacer</button>
+        </div>
+      )}
+
       {/* ── Modal global: Agregar/editar deuda (Hogar y Negocio) ── */}
       {debtModal && (()=>{
         const isHome = debtModal.type === "home";
@@ -4623,6 +4716,47 @@ export default function App() {
               ⏱ Enfocarme ahora
             </button>
           </div>
+
+          {/* ── Registra tus gastos de hoy ── */}
+          {(() => {
+            const todayRows = homeBudget.filter(r => r.dueDate === todayISO);
+            const inToday = todayRows.filter(r => r.type === "Ingreso").reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+            // Una deuda nueva sin abono no es dinero que salió (igual que en Mis Finanzas).
+            const outToday = todayRows.filter(r => r.type !== "Ingreso" && r.type !== "Ahorro" && !(r.type === "Deuda" && !r.linkedDebtId))
+              .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+            const fromEmail = todayRows.filter(r => r.source === "correo").length;
+            const toReview = emailSync.pending.length;
+            return (
+              <section className="hf-today" aria-labelledby="hf-today-title">
+                <div className="hf-today-head">
+                  <div>
+                    <h3 id="hf-today-title" className="hf-today-title">💸 Registra tus gastos de hoy</h3>
+                    <p className="hf-today-sub">
+                      {emailSync.connected
+                        ? "Lo del banco llega solo. Dicta lo que pagaste en efectivo o te pagaron en mano."
+                        : "Dile a Abi en qué gastaste y qué te entró. Toma 10 segundos."}
+                    </p>
+                  </div>
+                </div>
+                <div className="hf-today-nums">
+                  <div className="hf-today-num"><span>↑ Entró hoy</span><strong className="hf-text-good">{money.format(inToday)}</strong></div>
+                  <div className="hf-today-num"><span>↓ Salió hoy</span><strong>{money.format(outToday)}</strong></div>
+                </div>
+                {(fromEmail > 0 || toReview > 0) && (
+                  <p className="hf-today-note">
+                    {fromEmail > 0 && `📧 ${fromEmail} ${fromEmail === 1 ? "llegó" : "llegaron"} de tu correo hoy. `}
+                    {toReview > 0 && `${toReview} por revisar.`}
+                  </p>
+                )}
+                <div className="hf-today-actions">
+                  <button type="button" className="hf-today-mic" onClick={() => setVoiceMoneyOpen(true)}>🎙️ Dictar a Abi</button>
+                  <button type="button" className="hf-today-link" onClick={() => { setActiveView("home"); setHomeTab(3); }}>
+                    {emailSync.active && !emailSync.connected ? "Conectar mi correo" : "Ver mis finanzas"}
+                  </button>
+                </div>
+              </section>
+            );
+          })()}
 
           {/* ── Carga del día ── */}
           <div className="db-load-grid">
@@ -6974,12 +7108,10 @@ export default function App() {
           return (
           <div key="tab-3" className="tab-content-anim" style={{display:"flex",flexDirection:"column",gap:"14px"}}>
 
-            {/* Bandeja de movimientos por correo: solo aparece cuando su backend
-                (SES + Lambda) está desplegado — ver lambda/MOVEMENTS-SYNC-DEPLOY.md. */}
-            {isMovementsSyncConfigured&&(
-              <PendingMovementsPanel money={money} currency={currency} budgetCats={budgetCats}
-                onConfirmToHome={confirmPendingToHome} onConfirmToBusiness={confirmPendingToBusiness}/>
-            )}
+            {/* Correo conectado: solo aparece cuando su backend (SES + Lambda) está
+                desplegado — ver lambda/MOVEMENTS-SYNC-DEPLOY.md. */}
+            <PendingMovementsPanel sync={emailSync} money={money} currency={currency} budgetCats={budgetCats}
+              onConfirmToHome={confirmPendingToHome} onConfirmToBusiness={confirmPendingToBusiness}/>
 
             {/* ── RESUMEN ── */}
             <section className="card hf-card" aria-labelledby="hf-month-title">
@@ -7135,10 +7267,10 @@ export default function App() {
               onDelete={(d)=>setHomeDebts(prev=>prev.filter(x=>x.id!==d.id))}
               onAbono={(d)=>setAbonoModal({type:"home",debtId:d.id,abonoAmt:""})}/>
 
-            {voiceMoneyOpen&&(
-              <VoiceMoneyModal onClose={()=>setVoiceMoneyOpen(false)} callAi={callGemini} budgetCats={budgetCats}
-                onConfirm={confirmVoiceMoneyItems}/>
-            )}
+            {/* Micrófono siempre a mano en Mis Finanzas: efectivo, otro banco, deudas, abonos */}
+            <button type="button" className="hf-fab" onClick={()=>setVoiceMoneyOpen(true)} aria-label="Dictar un movimiento a Abi">
+              <span className="hf-fab-ico" aria-hidden="true">🎙️</span><span className="hf-fab-label">Dictar</span>
+            </button>
 
             {/* ── MODAL: Registrar gasto rápido ── */}
             {quickExpModal&&(

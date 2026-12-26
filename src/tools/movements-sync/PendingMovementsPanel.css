@@ -33,3 +33,44 @@
   font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .pms-all-btn:disabled { opacity: 0.6; cursor: wait; }
 .pms-all-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── Correo conectado (2026-12) ── */
+.pms-sub { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.pms-head { gap: 12px; }
+.pms-text-btn { border: none; background: none; padding: 4px 0; font: inherit; font-size: 12px; font-weight: 700; color: var(--accent); cursor: pointer; }
+.pms-text-btn:focus-visible, .pms-copy:focus-visible, .pms-item-actions button:focus-visible, .pms-config-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.pms-code-banner { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #FFF7E6; border: 1px solid #F5D9A8;
+  font-size: 12px; color: var(--ink); display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.pms-banks { margin-top: 6px; }
+.pms-bank-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pms-bank-list li { display: flex; justify-content: space-between; align-items: center; font-size: 12px; padding: 6px 10px;
+  background: #faf7f5; border-radius: 8px; }
+.pms-ask { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--ink); }
+.pms-domain { display: inline-block; font-weight: 600; font-size: 11px; color: var(--muted); background: #fff; border: 1px solid var(--line);
+  border-radius: 999px; padding: 1px 8px; margin-left: 4px; }
+.pms-item--ask { background: #F3FBF7; border-color: rgba(29,158,117,0.35); }
+.pms-item--dup { background: #FFF9F0; border-color: #F5D9A8; }
+.pms-item-actions .pms-yes { background: #1D9E75; color: #fff; border-color: #1D9E75; font-weight: 700; }
+.pms-item-actions button { min-height: 36px; }
+.pms-item-actions button:disabled { opacity: 0.6; cursor: wait; }
+
+.pms-wizard { max-width: 560px; }
+.pms-wiz-intro { margin: 0 0 12px; font-size: 13px; color: var(--ink); line-height: 1.5; }
+.pms-wiz-seg { margin-bottom: 14px; }
+.pms-steps { margin: 0 0 16px; padding-left: 22px; display: flex; flex-direction: column; gap: 14px; }
+.pms-steps li::marker { font-weight: 800; color: var(--accent); }
+.pms-step-title { margin: 0 0 4px; font-size: 13px; font-weight: 800; color: var(--ink); }
+.pms-step-hint { margin: 4px 0 6px; font-size: 12px; color: var(--muted); line-height: 1.55; }
+.pms-step-hint em { font-style: normal; font-weight: 700; color: var(--ink); }
+.pms-waiting { font-weight: 600; }
+.pms-link { font-size: 12px; font-weight: 700; color: var(--accent); }
+.pms-copy { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.pms-code-box { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 10px 12px; background: #F3FBF7; border-radius: 10px; }
+.pms-code { font-size: 18px; font-weight: 800; letter-spacing: 1px; background: #fff; border: 1px dashed var(--line); border-radius: 8px; padding: 6px 12px; }
+.pms-details { margin-top: 8px; font-size: 12px; }
+.pms-details summary { cursor: pointer; font-weight: 700; color: var(--accent); }
+.pms-wizard .pms-address { white-space: normal; word-break: break-all; }
+@media (max-width: 480px) {
+  .pms-head { flex-direction: column; align-items: stretch; }
+  .pms-item-actions button { flex: 1 1 auto; }
+}
