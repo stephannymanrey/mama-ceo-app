@@ -70,9 +70,12 @@ async function claimFingerprint(userId, fp) {
   }
 }
 
-async function resolveUserId(token) {
+async function resolveOwner(token) {
   const result = await dynamo.send(new GetItemCommand({ TableName: TOKENS_TABLE, Key: marshall({ token }) }));
-  return result.Item ? unmarshall(result.Item).user_id : null;
+  if (!result.Item) return null;
+  const item = unmarshall(result.Item);
+  // adminAccess lo escribe mamaceo-movements-sync desde el token verificado de la usuaria.
+  return item.user_id ? { userId: item.user_id, admin: item.adminAccess === true } : null;
 }
 
 export function extractToken(toAddress) {
@@ -146,14 +149,15 @@ export const handler = async (event) => {
       const token = extractToken(toAddress);
       if (!token) { console.warn("Correo sin token reconocible en To:", toAddress); continue; }
 
-      const userId = await resolveUserId(token);
+      const owner = token.startsWith("by_user") ? null : await resolveOwner(token);
+      const userId = owner?.userId;
       if (!userId) { console.warn("Token no asociado a ninguna usuaria:", token); continue; }
 
       // Sin prueba ni plan vigente no se procesa (cada correo cuesta una llamada a la IA).
       // Aquí no hay token de la usuaria, así que solo se LEE el acceso (nunca se inicia una prueba).
       const accessStore = sdkStore(dynamo, { GetItemCommand, PutItemCommand }, process.env.USER_STATES_TABLE || "user_states");
       const access = computeAccess(await accessStore.getItem(userId), Date.now(), accessConfig());
-      if (access.status === "expired" && accessConfig().enforce) { console.log("Acceso vencido, correo no procesado para", userId); continue; }
+      if (access.status === "expired" && accessConfig().enforce && !owner.admin) { console.log("Acceso vencido, correo no procesado para", userId); continue; }
 
       const fromAddress = parsedMail.from?.value?.[0]?.address || "";
 

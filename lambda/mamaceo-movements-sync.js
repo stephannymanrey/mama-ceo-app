@@ -80,6 +80,15 @@ export const handler = async (event) => {
           dynamo.send(new PutItemCommand({ TableName: TOKENS_TABLE, Item: marshall({ token: `by_user#${userId}`, user_id: userId, realToken: token, createdAt: Date.now() }) })),
         ]);
       }
+      // El correo llega sin sesión, así que mamaceo-inbound-mail no puede saber si es
+      // admin. Lo anotamos aquí, desde el token verificado (nunca desde lo que mande la app),
+      // y se actualiza cada vez que abre la conexión (si deja de ser admin, se borra).
+      const isAdmin = access.status === "admin";
+      // PutItem (el rol solo tiene Get/Put en la tabla de tokens): reescribe el item completo.
+      await dynamo.send(new PutItemCommand({
+        TableName: TOKENS_TABLE,
+        Item: marshall({ token, user_id: userId, adminAccess: isAdmin, updatedAt: Date.now() }),
+      }));
       return respond(200, { address: `${token}@${MAIL_DOMAIN}` }, event, METHODS);
     }
 
