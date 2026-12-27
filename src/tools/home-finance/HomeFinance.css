@@ -236,3 +236,23 @@
   background: var(--ink); color: #fff; font-size: 13px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25); }
 .hf-toast button { border: none; background: none; color: #FFD3B8; font: inherit; font-weight: 800; cursor: pointer; padding: 4px; }
 .hf-toast button:focus-visible { outline: 2px solid #fff; border-radius: 6px; }
+
+/* ── Movimientos del mes (editar categoría, ver correo) ── */
+.hf-movs { margin-top: 10px; }
+.hf-movs-item { border-radius: 10px; }
+.hf-movs-item--open { background: var(--surface); }
+.hf-movs-row { width: 100%; border: none; background: none; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.hf-movs-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hf-movs-edit { padding: 4px 10px 12px 42px; display: flex; flex-direction: column; gap: 6px; }
+.hf-movs-edit .hf-label { margin: 4px 0 0; }
+.hf-movs-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.hf-movs-cat { border: 1.5px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 11px; font: inherit; font-size: 12px;
+  font-weight: 600; color: var(--ink); cursor: pointer; min-height: 34px; }
+.hf-movs-cat:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hf-movs-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
+.hf-movs-actions a.hf-btn { text-decoration: none; }
+.hf-movs-del { color: #DC2626; margin-left: auto; }
+.hf-movs-more { display: block; margin: 10px auto 0; }
+@media (max-width: 600px) {
+  .hf-movs-edit { padding-left: 10px; }
+}

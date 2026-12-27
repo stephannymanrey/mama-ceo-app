@@ -215,12 +215,23 @@ export const handler = async (event) => {
       const fp = movementFingerprint({ fromDomain: bankDomain, ...extraction });
       if (!(await claimFingerprint(userId, fp))) { console.log("Movimiento repetido (mismo correo), se ignora."); continue; }
 
+      // Para el botón "Ver correo": el Message-ID permite abrir ese correo exacto en Gmail
+      // (en un reenvío manual, abre el reenvío, que trae el original adentro). mailbox es
+      // la bandeja que reenvió (cabecera X-Forwarded-For de Gmail, o ella misma si lo reenvió a mano).
+      const messageId = typeof parsedMail.messageId === "string" ? parsedMail.messageId.replace(/^<|>$/g, "").slice(0, 300) : null;
+      const fwdFor = String(parsedMail.headers?.get?.("x-forwarded-for") || "").match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+      const mailbox = (fwdFor ? fwdFor[0] : manualForward ? fromAddress : "").toLowerCase().slice(0, 200) || null;
+      const emailSubject = typeof parsedMail.subject === "string" ? parsedMail.subject.slice(0, 200) : null;
+
       const now = Date.now();
       await dynamo.send(new PutItemCommand({
         TableName: PENDING_TABLE,
         Item: marshall({
           user_id: userId,
           item_id: `pend#${now}-${fp.slice(0, 8)}`,
+          messageId,
+          mailbox,
+          emailSubject,
           kind: "movement",
           ...extraction,
           fromAddress,

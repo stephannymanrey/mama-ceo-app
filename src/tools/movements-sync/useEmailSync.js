@@ -18,7 +18,7 @@ const REFRESH_MS = 10 * 60 * 1000;
  *
  * onAutoApply(items) → { applied: [item_id], duplicates: { [item_id]: filaParecida } }
  */
-export function useEmailSync({ enabled, onAutoApply }) {
+export function useEmailSync({ enabled, onAutoApply, findDuplicate }) {
   const active = enabled && isMovementsSyncConfigured;
   const [state, setState] = useState({ loaded: false, pending: [], trusted: [], trustedDest: {}, gmailConfirm: null, error: "" });
   const [address, setAddress] = useState("");
@@ -26,6 +26,10 @@ export function useEmailSync({ enabled, onAutoApply }) {
   const busy = useRef(false);
   const applyRef = useRef(onAutoApply);
   useEffect(() => { applyRef.current = onAutoApply; }, [onAutoApply]);
+  // Lo que queda por revisar también se compara con lo ya registrado: si llega el
+  // correo de PSE y el del banco por el mismo pago, el segundo pregunta "¿Es el mismo?".
+  const dupRef = useRef(findDuplicate);
+  useEffect(() => { dupRef.current = findDuplicate; }, [findDuplicate]);
 
   const refresh = useCallback(async () => {
     if (!active || busy.current) return;
@@ -48,7 +52,11 @@ export function useEmailSync({ enabled, onAutoApply }) {
       if (applied.length) setLastAuto(auto.filter((p) => appliedSet.has(p.item_id)));
       pending = pending
         .filter((p) => !appliedSet.has(p.item_id))
-        .map((p) => (duplicates[p.item_id] ? { ...p, _dup: duplicates[p.item_id] } : p));
+        .map((p) => {
+          if (duplicates[p.item_id]) return { ...p, _dup: duplicates[p.item_id] };
+          const dup = !p.autoAccept && dupRef.current ? dupRef.current(p) : null;
+          return dup ? { ...p, _dup: dup } : p;
+        });
       setState({ loaded: true, pending, trusted: res.trusted || [], trustedDest: res.trustedDest || {}, gmailConfirm: res.gmailConfirm || null, error: "" });
     } finally {
       busy.current = false;

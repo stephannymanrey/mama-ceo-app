@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ANT_KINDS, SOURCE_LABEL } from "../home-finance/financeHelpers";
+import { ANT_KINDS, SOURCE_LABEL, emailLink } from "../home-finance/financeHelpers";
 import ConnectEmailWizard from "./ConnectEmailWizard";
 import "./PendingMovementsPanel.css";
 
@@ -24,6 +24,7 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
   const [resolving, setResolving] = useState(null);
   const [error, setError] = useState("");
   const [showBanks, setShowBanks] = useState(false);
+  const [catOverride, setCatOverride] = useState({}); // item_id → categoría que ella eligió
 
   if (!sync?.active || !sync.loaded) return null;
   const { pending, trusted, gmailConfirm, connected } = sync;
@@ -31,9 +32,12 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
   const isDash = variant === "dashboard";
   if (isDash && pending.length === 0) return null;
 
+  // Si cambió la categoría, va con la elegida (y deja de contarse como gasto hormiga).
+  const withCat = (item) => (catOverride[item.item_id] ? { ...item, category: catOverride[item.item_id], antKind: null, isAnt: false } : item);
   const fmt = (n) => (money ? money.format(n) : `${currency} ${Number(n || 0).toFixed(2)}`);
 
-  const add = async (item, destination) => {
+  const add = async (rawItem, destination) => {
+    const item = withCat(rawItem);
     setResolving(item.item_id);
     setError("");
     // onConfirmTo* devuelve false si el plan bloqueó la creación: se queda en la bandeja.
@@ -64,7 +68,7 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
       const confirm = destination === "business" ? onConfirmToBusiness : onConfirmToHome;
       for (const p of same) {
         // secuencial a propósito: cada movimiento usa un id basado en Date.now()
-        if (confirm?.(p) !== false) await sync.resolve(p, true);
+        if (confirm?.(withCat(p)) !== false) await sync.resolve(p, true);
       }
     }
     setResolving(null);
@@ -77,7 +81,8 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
     return [ant && `🐜 Hormiga · ${ant.label}`, cat && `${cat.emoji} ${cat.label}`].filter(Boolean).join(" · ") || null;
   };
 
-  const Head = ({ item }) => (
+  // Función (no componente) para que el selector de categoría no se vuelva a montar en cada cambio.
+  const head = (item) => (
     <>
       <div className="pms-item-info">
         <span className={`pms-badge pms-badge--${item.type}`}>{item.type === "income" ? "Entró" : "Salió"}</span>
@@ -85,7 +90,20 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
         <span className="pms-item-desc">{item.description}</span>
         {item.date && <span className="pms-item-date">{item.date.slice(8, 10)}/{item.date.slice(5, 7)}</span>}
       </div>
-      {describeClass(item) && <p className="pms-item-class">{describeClass(item)}</p>}
+      {item.type !== "income" && budgetCats.length > 0 ? (
+        <label className="pms-cat">
+          <span className="pms-cat-lbl">Categoría</span>
+          <select className="pms-dest-select" value={catOverride[item.item_id] || (budgetCats.some((c) => c.key === item.category) ? item.category : "")}
+            onChange={(e) => setCatOverride((o) => ({ ...o, [item.item_id]: e.target.value }))}>
+            {!budgetCats.some((c) => c.key === item.category) && !catOverride[item.item_id] && <option value="">Elige una…</option>}
+            {budgetCats.map((c) => <option key={c.key} value={c.key}>{c.emoji} {c.label}</option>)}
+          </select>
+          {!catOverride[item.item_id] && item.antKind && <span className="pms-cat-ant">🐜 {ANT_KINDS.find((k) => k.key === item.antKind)?.label || "Hormiga"}</span>}
+        </label>
+      ) : describeClass(item) && <p className="pms-item-class">{describeClass(item)}</p>}
+      {emailLink(item) && (
+        <a className="pms-mail-link" href={emailLink(item)} target="_blank" rel="noopener noreferrer">Ver correo ↗</a>
+      )}
     </>
   );
 
@@ -169,8 +187,8 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
             const count = askBank.filter((p) => p.bankDomain === item.bankDomain).length;
             return (
               <div key={item.item_id} className="pms-item pms-item--ask">
-                <p className="pms-ask">¿Este correo es de <strong>tu banco</strong>? <span className="pms-domain">{item.bankDomain}</span></p>
-                <Head item={item} />
+                <p className="pms-ask">¿Este correo es de <strong>tu banco o tus pagos</strong>? <span className="pms-domain">{item.bankDomain}</span></p>
+                {head(item)}
                 {count > 1 && <p className="pms-item-source">y {count - 1} movimiento{count > 2 ? "s" : ""} más de este banco</p>}
                 <p className="pms-item-source">Sí, es mío. Esta cuenta es…</p>
                 <div className="pms-item-actions">
@@ -191,14 +209,15 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
           {showDup.map((item) => (
             <div key={item.item_id} className="pms-item pms-item--dup">
               <p className="pms-ask">¿Es el mismo que ya registraste?</p>
-              <Head item={item} />
+              {head(item)}
               <p className="pms-item-source">
                 Ya tienes "{item._dup.description}" por {fmt(item._dup.amount)}
                 {item._dup.source ? ` · ${SOURCE_LABEL[item._dup.source] || ""}` : ""}
               </p>
               <div className="pms-item-actions">
                 <button type="button" className="pms-yes" disabled={resolving === item.item_id} onClick={() => discard(item)}>Sí, es el mismo</button>
-                <button type="button" disabled={resolving === item.item_id} onClick={() => add(item, "home")}>No, agrégalo</button>
+                <button type="button" disabled={resolving === item.item_id} onClick={() => add(item, "home")}>No, va a Hogar</button>
+                <button type="button" disabled={resolving === item.item_id} onClick={() => add(item, "business")}>No, va al Negocio</button>
               </div>
             </div>
           ))}
@@ -209,7 +228,7 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
         <div className="pms-list">
           {showOthers.map((item) => (
             <div key={item.item_id} className="pms-item">
-              <Head item={item} />
+              {head(item)}
               <p className="pms-item-source">
                 {item.verified ? `de ${item.bankDomain}` : item.manualForward ? `Lo reenviaste tú${item.bankDomain ? ` · de ${item.bankDomain}` : ""}. Revisa el monto y elige dónde va.` : `No pudimos comprobar que venga del banco${item.fromAddress ? ` (${item.fromAddress})` : ""}. Revísalo.`}
               </p>

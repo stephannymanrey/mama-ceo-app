@@ -22,6 +22,7 @@ import PendingMovementsPanel from "./tools/movements-sync/PendingMovementsPanel"
 import { useEmailSync } from "./tools/movements-sync/useEmailSync";
 import BudgetFundingCard from "./tools/home-finance/BudgetFundingCard";
 import AntExpensesCard from "./tools/home-finance/AntExpensesCard";
+import MonthMovementsCard from "./tools/home-finance/MonthMovementsCard";
 import DebtsCard from "./tools/home-finance/DebtsCard";
 import VoiceMoneyModal from "./tools/home-finance/VoiceMoneyModal";
 import { monthOf, prevMonthKey, guessAntKind, guessCatKey, ANT_KIND_KEYS, ANT_KINDS, findSimilarMovement } from "./tools/home-finance/financeHelpers";
@@ -2466,6 +2467,10 @@ export default function App() {
   // La IA solo propone; esto es lo único que efectivamente crea el movimiento,
   // y solo se llama cuando la usuaria lo confirma a mano en la bandeja de revisión.
   // Fila de Hogar a partir de un movimiento del correo (lo usan la bandeja y la entrada automática).
+  // Datos para el botón "Ver correo" (ver emailLink en financeHelpers).
+  const emailOrigin = (item) => ({
+    emailMsgId: item.messageId || null, emailBox: item.mailbox || null, emailSubject: item.emailSubject || null,
+  });
   const homeRowFromEmail = (item, id) => {
     const dueDate = item.date || getTodayInputValue();
     const description = item.description || "Movimiento detectado por correo";
@@ -2478,6 +2483,7 @@ export default function App() {
       id, type: isIncome ? "Ingreso" : antKind ? "Gasto hormiga" : "Gasto variable", description,
       amount: Number(item.amount) || 0, dueDate, createdAt: timestampFromInputDate(dueDate),
       linkedDebtId: null, catKey, antKind, source: "correo", emailRef: item.item_id || null, bank: item.bankDomain || null,
+      ...emailOrigin(item),
     };
   };
   // Movimiento del negocio a partir de un correo del banco.
@@ -2489,7 +2495,7 @@ export default function App() {
       description: item.description || "Movimiento detectado por correo", category: "Otro",
       amount: Number(item.amount) || 0, bank: item.bankDomain || "Sincronizado por correo", date,
       createdAt: timestampFromInputDate(date), linkedBizDebtId: null,
-      source: "correo", emailRef: item.item_id || null,
+      source: "correo", emailRef: item.item_id || null, ...emailOrigin(item),
     };
   };
   const confirmPendingToHome = (item) => {
@@ -2587,9 +2593,16 @@ export default function App() {
     return { applied, duplicates };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const findDuplicateForEmail = useCallback((item) => {
+    const candidate = { type: item.type, amount: item.amount, date: item.date || getTodayInputValue() };
+    const dup = findSimilarMovement([...homeBudgetRef.current, ...bizAsRows(movementsRef.current)], candidate);
+    return dup ? { description: dup.description, amount: dup.amount, source: dup.source || "manual" } : null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const emailSync = useEmailSync({
     enabled: !!user && awsActive && serverAccess?.status !== undefined && (serverAccess.status !== "expired" || serverAccess.enforced === false),
     onAutoApply: autoApplyEmailItems,
+    findDuplicate: findDuplicateForEmail,
   });
   const [emailToast, setEmailToast] = useState(null); // { ids: [emailRef], count }
   useEffect(() => {
@@ -7263,6 +7276,11 @@ export default function App() {
                 );
               })()}
             </div>
+
+            {/* ── MOVIMIENTOS DEL MES: corregir categoría, ver el correo de origen ── */}
+            <MonthMovementsCard rows={homeBudget.filter(i => monthOf(i) === thisMonthKey)} budgetCats={budgetCats} money={money}
+              onUpdate={(id, patch) => setHomeBudget(prev => prev.map(x => x.id === id ? { ...x, ...patch } : x))}
+              onDelete={deleteHomeBudgetItem}/>
 
             {/* ── PRESUPUESTO QUE SE LLENA CON LOS INGRESOS ── */}
             <BudgetFundingCard budgetCats={budgetCats} incomes={monthIncomes} money={money}

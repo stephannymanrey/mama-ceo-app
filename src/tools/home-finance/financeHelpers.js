@@ -192,13 +192,27 @@ export function findSimilarMovement(rows, candidate, { days = 2, exceptSource = 
   return null;
 }
 
+// ─── "Ver correo": abre el correo exacto de donde salió un movimiento ──────
+// Gmail lo encuentra por su Message-ID (si ella lo reenvió a mano, abre el reenvío,
+// que trae el original adentro). Outlook/Hotmail no tienen un enlace así: se muestra el asunto.
+const NO_GMAIL_LINK = /^(outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|aol)\./i;
+export function emailLink(row) {
+  const messageId = row?.emailMsgId || row?.messageId;
+  if (!messageId) return null;
+  const box = String(row.emailBox || row.mailbox || "").toLowerCase();
+  const domain = box.split("@")[1] || "";
+  if (domain && NO_GMAIL_LINK.test(domain)) return null;
+  const who = box ? `?authuser=${encodeURIComponent(box)}` : "";
+  return `https://mail.google.com/mail/${who}#search/rfc822msgid%3A${encodeURIComponent(messageId)}`;
+}
+
 export const SOURCE_LABEL = { correo: "📧 desde tu correo", voz: "🎙️ dictado", manual: "✍️ a mano" };
 
 // ─── Filtro para Gmail (se importa en Configuración → Filtros) ────────────
 // Sirve para bancos de cualquier país: busca palabras de movimientos de
 // dinero en español e inglés y deja fuera promociones y redes sociales.
 // Abi descarta después lo que no sea un movimiento real.
-export const GMAIL_FILTER_QUERY = '{transacción transaccion transferencia "transferiste" "te transfirieron" "compra aprobada" "compra realizada" "realizaste una compra" "pago aprobado" "pago exitoso" "pago recibido" "recibiste" "te enviaron" "enviaste" consignación consignacion retiro abono débito debito "cargo a tu" "purchase" "payment received" "you sent" "you received" "transfer" deposit withdrawal} -category:promotions -category:social -category:forums';
+export const GMAIL_FILTER_QUERY = '{transacción transaccion transferencia "transferiste" "te transfirieron" "compra aprobada" "compra realizada" "realizaste una compra" "pago aprobado" "pago exitoso" "pago recibido" "pago realizado" PSE "comprobante de pago" "transacción aprobada" "recibiste" "te enviaron" "enviaste" consignación consignacion retiro abono débito debito "cargo a tu" "purchase" "payment received" "you sent" "you received" "transfer" deposit withdrawal} -category:promotions -category:social -category:forums';
 
 export function gmailFilterXml(forwardTo) {
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/'/g, "&apos;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
