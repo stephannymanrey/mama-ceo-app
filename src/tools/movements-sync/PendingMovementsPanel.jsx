@@ -12,8 +12,14 @@ import "./PendingMovementsPanel.css";
  *  - "¿Es el mismo?" cuando se parece a algo que ya dictó o escribió,
  *  - lo que no se pudo verificar.
  * onConfirmToHome/onConfirmToBusiness (App.jsx) crean el movimiento real.
+ *
+ * variant="dashboard": versión corta para el inicio. Solo aparece si hay algo
+ * por revisar, muestra los primeros y un botón para ver todo en Mis Finanzas.
  */
-export default function PendingMovementsPanel({ sync, money, currency, budgetCats = [], onConfirmToHome, onConfirmToBusiness }) {
+const DEST_LABEL = { home: "Personal → Hogar", business: "Negocio → Finanzas del negocio", both: "Los dos (lo eliges tú)" };
+const DASHBOARD_MAX = 3;
+
+export default function PendingMovementsPanel({ sync, money, currency, budgetCats = [], onConfirmToHome, onConfirmToBusiness, variant = "full", onSeeAll }) {
   const [wizardOpen, setWizardOpen] = useState(false);
   const [resolving, setResolving] = useState(null);
   const [error, setError] = useState("");
@@ -21,6 +27,9 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
 
   if (!sync?.active || !sync.loaded) return null;
   const { pending, trusted, gmailConfirm, connected } = sync;
+  const trustedDest = sync.trustedDest || {};
+  const isDash = variant === "dashboard";
+  if (isDash && pending.length === 0) return null;
 
   const fmt = (n) => (money ? money.format(n) : `${currency} ${Number(n || 0).toFixed(2)}`);
 
@@ -43,16 +52,20 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
     setResolving(null);
   };
 
-  // "Sí, es mi banco": confía en el dominio y agrega este y los demás verificados del mismo banco.
-  const trustBank = async (item) => {
+  // "Sí, es mi banco": confía en el dominio y, según sea personal o del negocio,
+  // agrega este y los demás verificados del mismo banco. "Los dos": quedan para que ella elija.
+  const trustBank = async (item, destination) => {
     setResolving(item.item_id);
     setError("");
-    const res = await sync.trust(item.bankDomain);
+    const res = await sync.trust(item.bankDomain, destination);
     if (res.error) { setError(res.error); setResolving(null); return; }
-    const same = pending.filter((p) => p.verified && p.bankDomain === item.bankDomain && !p._dup);
-    for (const p of same) {
-      // secuencial a propósito: cada movimiento usa un id basado en Date.now()
-      if (onConfirmToHome?.(p) !== false) await sync.resolve(p, true);
+    if (destination !== "both") {
+      const same = pending.filter((p) => p.verified && p.bankDomain === item.bankDomain && !p._dup);
+      const confirm = destination === "business" ? onConfirmToBusiness : onConfirmToHome;
+      for (const p of same) {
+        // secuencial a propósito: cada movimiento usa un id basado en Date.now()
+        if (confirm?.(p) !== false) await sync.resolve(p, true);
+      }
     }
     setResolving(null);
   };
@@ -80,9 +93,28 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
   const askBank = pending.filter((p) => !p._dup && p.verified && p.bankDomain && !trusted.includes(p.bankDomain));
   const askBankFirst = [...new Map(askBank.map((p) => [p.bankDomain, p])).values()];
   const others = pending.filter((p) => !p._dup && !askBank.includes(p));
+  // En el inicio solo se muestran los primeros (en el mismo orden que se ven en Mis Finanzas).
+  const max = isDash ? DASHBOARD_MAX : Infinity;
+  const showAsk = askBankFirst.slice(0, max);
+  const showDup = dupItems.slice(0, Math.max(0, max - showAsk.length));
+  const showOthers = others.slice(0, Math.max(0, max - showAsk.length - showDup.length));
+  const hidden = pending.length - showDup.length - showOthers.length
+    - askBank.filter((p) => showAsk.some((a) => a.bankDomain === p.bankDomain)).length;
 
   return (
     <section className="pms-panel" aria-labelledby="pms-title">
+      {isDash ? (
+        <div className="pms-head">
+          <div>
+            <p id="pms-title" className="pms-title">
+              📧 Por revisar de tu correo
+              <span className="pms-count" aria-label={`${pending.length} por revisar`}>{pending.length}</span>
+            </p>
+            <p className="pms-sub">Elige a dónde va cada uno: tu casa o tu negocio.</p>
+          </div>
+          {onSeeAll && <button type="button" className="pms-config-btn" onClick={onSeeAll}>Ver todo</button>}
+        </div>
+      ) : (
       <div className="pms-head">
         <div>
           <p id="pms-title" className="pms-title">
@@ -99,17 +131,18 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
           {connected ? "Ajustes" : "Conectar"}
         </button>
       </div>
+      )}
 
       {error && <p className="pms-error" role="alert">{error}</p>}
 
-      {gmailConfirm && !wizardOpen && (
+      {!isDash && gmailConfirm && !wizardOpen && (
         <div className="pms-code-banner">
           <span>Gmail te mandó un código para confirmar el reenvío{gmailConfirm.code ? `: ${gmailConfirm.code}` : ""}.</span>
           <button type="button" className="pms-text-btn" onClick={() => setWizardOpen(true)}>Ver cómo confirmarlo</button>
         </div>
       )}
 
-      {connected && (
+      {!isDash && connected && (
         <div className="pms-banks">
           <button type="button" className="pms-text-btn" aria-expanded={showBanks} onClick={() => setShowBanks((v) => !v)}>
             {trusted.length === 1 ? "1 banco de confianza" : `${trusted.length} bancos de confianza`} {showBanks ? "▲" : "▼"}
@@ -118,6 +151,10 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
             <ul className="pms-bank-list">
               {trusted.map((d) => (
                 <li key={d}><span>{d}</span>
+                  <select className="pms-dest-select" value={trustedDest[d] || "home"} aria-label={`A dónde va lo que llega de ${d}`}
+                    onChange={(e) => sync.trust(d, e.target.value)}>
+                    {Object.entries(DEST_LABEL).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                  </select>
                   <button type="button" className="pms-text-btn" onClick={() => sync.untrust(d)} aria-label={`Dejar de confiar en ${d}`}>Quitar</button>
                 </li>
               ))}
@@ -126,29 +163,32 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
         </div>
       )}
 
-      {askBankFirst.length > 0 && (
+      {showAsk.length > 0 && (
         <div className="pms-list">
-          {askBankFirst.map((item) => {
+          {showAsk.map((item) => {
             const count = askBank.filter((p) => p.bankDomain === item.bankDomain).length;
             return (
               <div key={item.item_id} className="pms-item pms-item--ask">
                 <p className="pms-ask">¿Este correo es de <strong>tu banco</strong>? <span className="pms-domain">{item.bankDomain}</span></p>
                 <Head item={item} />
                 {count > 1 && <p className="pms-item-source">y {count - 1} movimiento{count > 2 ? "s" : ""} más de este banco</p>}
+                <p className="pms-item-source">Sí, es mío. Esta cuenta es…</p>
                 <div className="pms-item-actions">
-                  <button type="button" className="pms-yes" disabled={resolving === item.item_id} onClick={() => trustBank(item)}>Sí, es mi banco</button>
-                  <button type="button" disabled={resolving === item.item_id} onClick={() => discard(item)}>No es mío</button>
+                  <button type="button" className="pms-yes" disabled={resolving === item.item_id} onClick={() => trustBank(item, "home")}>🏠 Personal</button>
+                  <button type="button" className="pms-yes" disabled={resolving === item.item_id} onClick={() => trustBank(item, "business")}>💼 Del negocio</button>
+                  <button type="button" disabled={resolving === item.item_id} onClick={() => trustBank(item, "both")}>Las dos</button>
+                  <button type="button" className="pms-discard" disabled={resolving === item.item_id} onClick={() => discard(item)}>No es mío</button>
                 </div>
-                <p className="pms-item-source">Si dices que sí, lo que llegue de {item.bankDomain} entra solo de ahora en adelante.</p>
+                <p className="pms-item-source">Personal va a Hogar y la del negocio a las finanzas de tu empresa, solos de ahora en adelante. Si la usas para las dos cosas, cada movimiento te espera aquí para que elijas.</p>
               </div>
             );
           })}
         </div>
       )}
 
-      {dupItems.length > 0 && (
+      {showDup.length > 0 && (
         <div className="pms-list">
-          {dupItems.map((item) => (
+          {showDup.map((item) => (
             <div key={item.item_id} className="pms-item pms-item--dup">
               <p className="pms-ask">¿Es el mismo que ya registraste?</p>
               <Head item={item} />
@@ -165,9 +205,9 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
         </div>
       )}
 
-      {others.length > 0 && (
+      {showOthers.length > 0 && (
         <div className="pms-list">
-          {others.map((item) => (
+          {showOthers.map((item) => (
             <div key={item.item_id} className="pms-item">
               <Head item={item} />
               <p className="pms-item-source">
@@ -181,6 +221,12 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
             </div>
           ))}
         </div>
+      )}
+
+      {isDash && hidden > 0 && onSeeAll && (
+        <button type="button" className="pms-text-btn pms-more" onClick={onSeeAll}>
+          Ver {hidden} más en Mis Finanzas →
+        </button>
       )}
 
       {wizardOpen && <ConnectEmailWizard sync={sync} onClose={() => setWizardOpen(false)} />}

@@ -115,3 +115,16 @@ export function normalizeTrustedList(list) {
   }
   return [...out].slice(0, 30);
 }
+
+// A dónde va lo que llega de cada banco de confianza: "home" (cuenta personal → Hogar),
+// "business" (cuenta del negocio → Finanzas de la empresa) o "both" (lo revisa ella).
+// Los bancos guardados antes de existir esta opción van a Hogar (como funcionaba).
+export const BANK_DESTINATIONS = ["home", "business", "both"];
+export function normalizeDestinations(dest, domains) {
+  const out = {};
+  for (const d of domains || []) {
+    const v = dest && typeof dest === "object" ? dest[d] : undefined;
+    out[d] = BANK_DESTINATIONS.includes(v) ? v : "home";
+  }
+  return out;
+}

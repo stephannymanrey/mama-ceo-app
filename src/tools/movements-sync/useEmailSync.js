@@ -13,11 +13,14 @@ const REFRESH_MS = 10 * 60 * 1000;
  *   bandeja para que ella diga "es el mismo" o "agrégalo".
  * - Lo demás queda "por revisar".
  *
+ * Cada item automático trae destination: "home" o "business" (según lo que ella
+ * eligió para ese banco); App lo guarda en Hogar o en Finanzas del negocio.
+ *
  * onAutoApply(items) → { applied: [item_id], duplicates: { [item_id]: filaParecida } }
  */
 export function useEmailSync({ enabled, onAutoApply }) {
   const active = enabled && isMovementsSyncConfigured;
-  const [state, setState] = useState({ loaded: false, pending: [], trusted: [], gmailConfirm: null, error: "" });
+  const [state, setState] = useState({ loaded: false, pending: [], trusted: [], trustedDest: {}, gmailConfirm: null, error: "" });
   const [address, setAddress] = useState("");
   const [lastAuto, setLastAuto] = useState([]); // lo que entró solo en la última revisión (para el aviso y "deshacer")
   const busy = useRef(false);
@@ -46,7 +49,7 @@ export function useEmailSync({ enabled, onAutoApply }) {
       pending = pending
         .filter((p) => !appliedSet.has(p.item_id))
         .map((p) => (duplicates[p.item_id] ? { ...p, _dup: duplicates[p.item_id] } : p));
-      setState({ loaded: true, pending, trusted: res.trusted || [], gmailConfirm: res.gmailConfirm || null, error: "" });
+      setState({ loaded: true, pending, trusted: res.trusted || [], trustedDest: res.trustedDest || {}, gmailConfirm: res.gmailConfirm || null, error: "" });
     } finally {
       busy.current = false;
     }
@@ -77,15 +80,15 @@ export function useEmailSync({ enabled, onAutoApply }) {
     return res;
   }, []);
 
-  const trust = useCallback(async (domain) => {
-    const res = await trustSender(domain);
-    if (!res.error) setState((s) => ({ ...s, trusted: res.trusted || s.trusted }));
+  const trust = useCallback(async (domain, destination = "home") => {
+    const res = await trustSender(domain, destination);
+    if (!res.error) setState((s) => ({ ...s, trusted: res.trusted || s.trusted, trustedDest: res.trustedDest || s.trustedDest }));
     return res;
   }, []);
 
   const untrust = useCallback(async (domain) => {
     const res = await untrustSender(domain);
-    if (!res.error) setState((s) => ({ ...s, trusted: res.trusted || [] }));
+    if (!res.error) setState((s) => ({ ...s, trusted: res.trusted || [], trustedDest: res.trustedDest || {} }));
     return res;
   }, []);
 

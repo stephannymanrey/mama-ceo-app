@@ -22,7 +22,7 @@ import { simpleParser } from "mailparser";
 import { checkAndIncrUserDailyLimit } from "./_shared/rateLimit.mjs";
 import { isNonEmptyString, isPositiveNumber } from "./_shared/validate.mjs";
 import { computeAccess, sdkStore, accessConfig } from "./_shared/access.mjs";
-import { dkimPassDomains, senderVerified, domainOfAddress, orgDomain, gmailForwardConfirmation, movementFingerprint, normalizeTrustedList, isPersonalMailDomain, forwardedOriginalSender } from "./_shared/mailTrust.mjs";
+import { dkimPassDomains, senderVerified, domainOfAddress, orgDomain, gmailForwardConfirmation, movementFingerprint, normalizeTrustedList, isPersonalMailDomain, forwardedOriginalSender, normalizeDestinations } from "./_shared/mailTrust.mjs";
 
 const s3 = new S3Client({ region: process.env.AWS_REGION || "us-east-1" });
 const dynamo = new DynamoDBClient({ region: process.env.AWS_REGION || "us-east-1" });
@@ -50,9 +50,12 @@ async function fetchRawEmail(bucket, key) {
 }
 
 // Dominios que la usuaria marcó como "mi banco" (item settings#trusted en la tabla de pendientes).
-async function readTrustedDomains(userId) {
+async function readTrustedBanks(userId) {
   const r = await dynamo.send(new GetItemCommand({ TableName: PENDING_TABLE, Key: marshall({ user_id: userId, item_id: "settings#trusted" }) }));
-  return r.Item ? normalizeTrustedList(unmarshall(r.Item).domains) : [];
+  if (!r.Item) return { domains: [], dest: {} };
+  const item = unmarshall(r.Item);
+  const domains = normalizeTrustedList(item.domains);
+  return { domains, dest: normalizeDestinations(item.dest, domains) };
 }
 
 // true si es la primera vez que vemos esta huella (y la deja anotada).
@@ -203,7 +206,11 @@ export const handler = async (event) => {
         ? (orgDomain(domainOfAddress(forwardedOriginalSender(parsedMail.text || ""))) || null)
         : senderDomain;
       const verified = !manualForward && senderVerified(fromAddress, dkimPassDomains(raw.toString("utf8", 0, Math.min(raw.length, 64 * 1024))));
-      const trusted = verified && bankDomain ? (await readTrustedDomains(userId)).includes(bankDomain) : false;
+      const banks = verified && bankDomain ? await readTrustedBanks(userId) : { domains: [], dest: {} };
+      const trusted = banks.domains.includes(bankDomain);
+      // Banco que usa para las dos cosas: no entra solo, ella elige Hogar o Negocio.
+      const destination = trusted ? banks.dest[bankDomain] : null;
+      const autoAccept = verified && trusted && destination !== "both";
 
       const fp = movementFingerprint({ fromDomain: bankDomain, ...extraction });
       if (!(await claimFingerprint(userId, fp))) { console.log("Movimiento repetido (mismo correo), se ignora."); continue; }
@@ -220,7 +227,8 @@ export const handler = async (event) => {
           bankDomain: bankDomain || null,
           verified,
           manualForward,
-          autoAccept: verified && trusted,
+          autoAccept,
+          destination: autoAccept ? destination : null,
           fingerprint: fp,
           snippet: bodyText.slice(0, 300),
           status: "pending",
@@ -228,7 +236,7 @@ export const handler = async (event) => {
           ttl: Math.floor(now / 1000) + PENDING_TTL_DAYS * 24 * 60 * 60,
         }, { removeUndefinedValues: true }),
       }));
-      console.log("Movimiento creado para", userId, verified && trusted ? "(entra solo)" : "(por revisar)", bankDomain || "");
+      console.log("Movimiento creado para", userId, autoAccept ? `(entra solo → ${destination})` : "(por revisar)", bankDomain || "");
     } catch (err) {
       // Un correo mal formado no debe tumbar el procesamiento de los demás
       // registros del batch ni generar reintentos infinitos de S3.

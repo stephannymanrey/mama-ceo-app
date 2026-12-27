@@ -15,7 +15,7 @@ import { getMethod, getUserId } from "./_shared/auth.mjs";
 import { randomToken } from "./_shared/token.mjs";
 import { isNonEmptyString } from "./_shared/validate.mjs";
 import { getAccess, hasAccess, sdkStore, identityFromClaims, EXPIRED_BODY } from "./_shared/access.mjs";
-import { orgDomain, normalizeTrustedList, isPersonalMailDomain } from "./_shared/mailTrust.mjs";
+import { orgDomain, normalizeTrustedList, isPersonalMailDomain, normalizeDestinations, BANK_DESTINATIONS } from "./_shared/mailTrust.mjs";
 
 const dynamo = new DynamoDBClient({ region: process.env.AWS_REGION || "us-east-1" });
 const TOKENS_TABLE = process.env.TOKENS_TABLE || "mamaceo_inbound_tokens";
@@ -40,14 +40,20 @@ const TRUSTED_KEY = "settings#trusted";
 
 async function readTrusted(userId) {
   const r = await dynamo.send(new GetItemCommand({ TableName: PENDING_TABLE, Key: marshall({ user_id: userId, item_id: TRUSTED_KEY }) }));
-  return r.Item ? normalizeTrustedList(unmarshall(r.Item).domains) : [];
+  if (!r.Item) return { domains: [], dest: {} };
+  const item = unmarshall(r.Item);
+  const domains = normalizeTrustedList(item.domains);
+  return { domains, dest: normalizeDestinations(item.dest, domains) };
 }
 
-async function writeTrusted(userId, domains) {
+async function writeTrusted(userId, domains, dest) {
+  const clean = normalizeTrustedList(domains);
+  const cleanDest = normalizeDestinations(dest, clean);
   await dynamo.send(new PutItemCommand({
     TableName: PENDING_TABLE,
-    Item: marshall({ user_id: userId, item_id: TRUSTED_KEY, domains: normalizeTrustedList(domains), updatedAt: Date.now() }),
+    Item: marshall({ user_id: userId, item_id: TRUSTED_KEY, domains: clean, dest: cleanDest, updatedAt: Date.now() }),
   }));
+  return { trusted: clean, trustedDest: cleanDest };
 }
 
 export const handler = async (event) => {
@@ -109,7 +115,8 @@ export const handler = async (event) => {
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0] || null;
       const trustedItem = all.find((i) => i.item_id === TRUSTED_KEY);
       const trusted = trustedItem ? normalizeTrustedList(trustedItem.domains) : [];
-      return respond(200, { pending, trusted, gmailConfirm }, event, METHODS);
+      const trustedDest = normalizeDestinations(trustedItem?.dest, trusted);
+      return respond(200, { pending, trusted, trustedDest, gmailConfirm }, event, METHODS);
     }
 
     // ── "Este es mi banco": desde ahora sus correos firmados entran solos ──
@@ -118,11 +125,13 @@ export const handler = async (event) => {
       if (!domain) return respond(400, { error: "Dominio inválido" }, event, METHODS);
       if (action === "trust-sender" && isPersonalMailDomain(domain)) return respond(400, { error: "Un correo personal no puede ser tu banco" }, event, METHODS);
       const current = await readTrusted(userId);
-      const next = action === "trust-sender"
-        ? [...new Set([...current, domain])]
-        : current.filter((d) => d !== domain);
-      await writeTrusted(userId, next);
-      return respond(200, { trusted: normalizeTrustedList(next) }, event, METHODS);
+      if (action === "untrust-sender") {
+        const { [domain]: _gone, ...rest } = current.dest;
+        return respond(200, await writeTrusted(userId, current.domains.filter((d) => d !== domain), rest), event, METHODS);
+      }
+      const destination = body.destination === undefined ? "home" : body.destination;
+      if (!BANK_DESTINATIONS.includes(destination)) return respond(400, { error: "Destino inválido" }, event, METHODS);
+      return respond(200, await writeTrusted(userId, [...new Set([...current.domains, domain])], { ...current.dest, [domain]: destination }), event, METHODS);
     }
 
     // ── Descartar (o marcar confirmado) un pendiente ──────────────────────

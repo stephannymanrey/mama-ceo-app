@@ -2480,6 +2480,18 @@ export default function App() {
       linkedDebtId: null, catKey, antKind, source: "correo", emailRef: item.item_id || null, bank: item.bankDomain || null,
     };
   };
+  // Movimiento del negocio a partir de un correo del banco.
+  const bizMovementFromEmail = (item, id) => {
+    const date = item.date || getTodayInputValue();
+    return {
+      id, type: item.type === "income" ? "income" : "expense",
+      classification: item.type === "income" ? "Servicios" : "Gasto variable",
+      description: item.description || "Movimiento detectado por correo", category: "Otro",
+      amount: Number(item.amount) || 0, bank: item.bankDomain || "Sincronizado por correo", date,
+      createdAt: timestampFromInputDate(date), linkedBizDebtId: null,
+      source: "correo", emailRef: item.item_id || null,
+    };
+  };
   const confirmPendingToHome = (item) => {
     if (item.item_id && homeBudgetRef.current.some(r => r.emailRef === item.item_id)) return true; // ya estaba
     setHomeBudget((current) => [homeRowFromEmail(item, Date.now()), ...current]);
@@ -2532,15 +2544,34 @@ export default function App() {
   // la bandeja preguntando "¿Es el mismo?" (no contamos dos veces).
   const homeBudgetRef = useRef(homeBudget);
   useEffect(() => { homeBudgetRef.current = homeBudget; }, [homeBudget]);
+  const movementsRef = useRef(movements);
+  useEffect(() => { movementsRef.current = movements; }, [movements]);
+  const bizLimitRef = useRef(currentLimits.movements);
+  useEffect(() => { bizLimitRef.current = currentLimits.movements; }, [currentLimits.movements]);
+  // Para comparar con findSimilarMovement (que mira dueDate), los del negocio usan "date".
+  const bizAsRows = (list) => list.map(m => ({ ...m, dueDate: m.date, source: m.source || (m.emailRef ? "correo" : "manual") }));
   const autoApplyEmailItems = useCallback((items) => {
     const existing = homeBudgetRef.current;
+    const existingBiz = movementsRef.current;
     const applied = [];
     const duplicates = {};
     const newRows = [];
+    const newBiz = [];
     const base = Date.now();
     items.forEach((item, i) => {
+      const candidate = { type: item.type, amount: item.amount, date: item.date || getTodayInputValue() };
+      // Banco marcado "del negocio": va a Finanzas de la empresa; los demás, a Hogar.
+      if (item.destination === "business") {
+        if (existingBiz.some(m => m.emailRef === item.item_id)) { applied.push(item.item_id); return; }
+        const dup = findSimilarMovement(bizAsRows([...existingBiz, ...newBiz]), candidate);
+        if (dup) { duplicates[item.item_id] = { description: dup.description, amount: dup.amount, source: dup.source }; return; }
+        if (existingBiz.length + newBiz.length >= bizLimitRef.current) return; // límite del plan: queda por revisar
+        newBiz.push(bizMovementFromEmail(item, base + i));
+        applied.push(item.item_id);
+        return;
+      }
       if (existing.some(r => r.emailRef === item.item_id)) { applied.push(item.item_id); return; }
-      const dup = findSimilarMovement([...existing, ...newRows], { type: item.type, amount: item.amount, date: item.date || getTodayInputValue() });
+      const dup = findSimilarMovement([...existing, ...newRows], candidate);
       if (dup) { duplicates[item.item_id] = { description: dup.description, amount: dup.amount, source: dup.source || "manual" }; return; }
       newRows.push(homeRowFromEmail(item, base + i));
       applied.push(item.item_id);
@@ -2548,6 +2579,10 @@ export default function App() {
     if (newRows.length) {
       homeBudgetRef.current = [...newRows, ...existing];
       setHomeBudget((current) => [...newRows, ...current]);
+    }
+    if (newBiz.length) {
+      movementsRef.current = [...newBiz, ...existingBiz];
+      setMovements((current) => [...newBiz, ...current]);
     }
     return { applied, duplicates };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2569,6 +2604,7 @@ export default function App() {
     if (!emailToast) return;
     const ids = new Set(emailToast.ids);
     setHomeBudget((current) => current.filter(r => !ids.has(r.emailRef)));
+    setMovements((current) => current.filter(m => !ids.has(m.emailRef)));
     setEmailToast(null);
   };
   // Para el dictado: ¿ya hay algo parecido registrado (sobre todo, del correo)?
@@ -2578,18 +2614,15 @@ export default function App() {
     setHomeBudget((current) => current.filter((x) => x.id !== item.id));
   };
   const confirmPendingToBusiness = (item) => {
+    if (item.item_id && movementsRef.current.some(m => m.emailRef === item.item_id)) return true; // ya estaba
     if (movements.length >= currentLimits.movements) {
       setUpgradeReason(`Has alcanzado el límite de ${currentLimits.movements} movimientos de tu plan.`);
       setShowUpgradeModal(true);
       return false;
     }
-    const date = item.date || getTodayInputValue();
-    setMovements((current) => [{
-      id: Date.now(), type: item.type, classification: item.type === "income" ? "Servicios" : "Gasto variable",
-      description: item.description || "Movimiento detectado por correo", category: "Otro",
-      amount: Number(item.amount) || 0, bank: "Sincronizado por correo", date,
-      createdAt: timestampFromInputDate(date), linkedBizDebtId: null,
-    }, ...current]);
+    const row = bizMovementFromEmail(item, Date.now());
+    movementsRef.current = [row, ...movementsRef.current];
+    setMovements((current) => [row, ...current]);
     return true;
   };
 
@@ -4757,6 +4790,11 @@ export default function App() {
               </section>
             );
           })()}
+
+          {/* ── Por revisar del correo: se decide desde el inicio (Hogar o Negocio) ── */}
+          <PendingMovementsPanel variant="dashboard" sync={emailSync} money={money} currency={currency} budgetCats={budgetCats}
+            onConfirmToHome={confirmPendingToHome} onConfirmToBusiness={confirmPendingToBusiness}
+            onSeeAll={() => { setActiveView("home"); setHomeTab(3); }}/>
 
           {/* ── Carga del día ── */}
           <div className="db-load-grid">

@@ -19,8 +19,9 @@ export const resolvePending = (itemId, confirmed) =>
   callToolApi(MOVEMENTS_SYNC_URL, { action: confirmed ? "confirm" : "discard", itemId });
 
 // "Este es mi banco": desde ahora sus correos firmados entran solos.
-export const trustSender = (domain) =>
-  callToolApi(MOVEMENTS_SYNC_URL, { action: "trust-sender", domain });
+// destination: "home" (personal → Hogar), "business" (negocio) o "both" (lo revisa ella).
+export const trustSender = (domain, destination = "home") =>
+  callToolApi(MOVEMENTS_SYNC_URL, { action: "trust-sender", domain, destination });
 
 export const untrustSender = (domain) =>
   callToolApi(MOVEMENTS_SYNC_URL, { action: "untrust-sender", domain });

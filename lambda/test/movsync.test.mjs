@@ -58,3 +58,20 @@ test("descartar: solo movimientos o códigos, nunca los ajustes", async () => {
   assert.ok(fake.rows.has("u1|settings#trusted"));
   assert.ok(!fake.rows.has("u1|pend#1"));
 });
+
+test("cada banco guarda a dónde van sus movimientos: personal, negocio o los dos", async () => {
+  let r = await call(ev("u1", { action: "trust-sender", domain: "davivienda.com", destination: "business" }));
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.trustedDest, { "davivienda.com": "business" });
+  r = await call(ev("u1", { action: "trust-sender", domain: "alertas.bancolombia.com.co" }));
+  assert.deepEqual(r.body.trustedDest, { "davivienda.com": "business", "bancolombia.com.co": "home" });
+  r = await call(ev("u1", { action: "trust-sender", domain: "davivienda.com", destination: "both" }));
+  assert.equal(r.body.trustedDest["davivienda.com"], "both");
+  r = await call(ev("u1", { action: "trust-sender", domain: "davivienda.com", destination: "cualquiera" }));
+  assert.equal(r.status, 400);
+  r = await call(ev("u1", { action: "list-pending" }));
+  assert.deepEqual(r.body.trustedDest, { "davivienda.com": "both", "bancolombia.com.co": "home" });
+  r = await call(ev("u1", { action: "untrust-sender", domain: "davivienda.com" }));
+  assert.deepEqual(r.body.trusted, ["bancolombia.com.co"]);
+  assert.deepEqual(r.body.trustedDest, { "bancolombia.com.co": "home" });
+});
