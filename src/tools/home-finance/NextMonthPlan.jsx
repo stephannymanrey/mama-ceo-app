@@ -1,42 +1,29 @@
 import { useState } from "react";
+import { planMonth } from "./financeHelpers";
 
 /**
- * Plan del próximo mes: reparte lo que espera recibir en orden de prioridad
- * (fijos → cuotas de deudas → día a día) y muestra si alcanza. Con la barra
- * deslizante simula qué pasa si le entra más o menos de lo esperado.
+ * Plan del próximo mes: con lo que espera recibir, le dice QUÉ HACER, en orden.
+ *  1. Lo esencial (arriendo, servicios, mercado, salud, colegio, mascotas): siempre primero.
+ *  2. Con lo que queda, las cuotas que alcanza a cubrir (primero las más pequeñas,
+ *     para ir cerrando deudas). Las que no alcanzan esperan al mes siguiente, sin alarma.
+ *  3. Lo que sobra es para el día a día.
+ * Nunca muestra "te faltan millones": nadie salda todo en un mes.
  *
- * expected: total esperado ese mes · fixed: pagos fijos de ese mes
- * debts: [{ id, name, cuota }] · dayToDay: lo que suele gastar en mercado, transporte, hormiga…
- * carry: con cuánto cerraría este mes (puede ser negativo) — solo se muestra como aviso.
+ * essentials: [{ id, name, amount, rank }] · others: [{ id, name, amount, kind: "fijo"|"deuda", remaining? }]
  */
-export default function NextMonthPlan({ monthLabel, expected = 0, fixed = 0, debts = [], dayToDay = 0, carry = null, money }) {
+export default function NextMonthPlan({ monthLabel, expected = 0, essentials = [], others = [], money }) {
   const [pct, setPct] = useState(100);
   const income = Math.round((expected * pct) / 100);
-  const debtTotal = debts.reduce((s, d) => s + d.cuota, 0);
 
-  // Reparto en orden: lo que alcanza a cubrir cada cosa con lo que queda.
-  let left = income;
-  const steps = [
-    { key: "fixed", label: "Fijos del mes", need: fixed, hint: "Arriendo, colegio, servicios…" },
-    { key: "debts", label: "Cuotas de deudas", need: debtTotal, hint: debts.length ? debts.map((d) => d.name).join(", ") : "Sin deudas activas" },
-    { key: "day", label: "Día a día", need: dayToDay, hint: "Mercado, transporte, hormiga (lo que sueles gastar)" },
-  ].map((s) => {
-    const covered = Math.max(0, Math.min(s.need, left));
-    left -= covered;
-    return { ...s, covered, missing: s.need - covered };
-  });
-  const totalNeed = steps.reduce((s, x) => s + x.need, 0);
-  const rest = income - totalNeed;
-  const firstShort = steps.find((s) => s.missing > 0);
+  const { ess, essTotal, essPaidTotal, essMissing, pay, wait, partial, payTotal, dayToDay } = planMonth(income, essentials, others);
 
   if (expected <= 0) {
     return (
       <div className="hf-plan">
         <p className="hf-empty hf-empty--sm">
-          Agrega en <strong>Ingresos esperados</strong> lo que te va a entrar en {monthLabel} (marca “El próximo mes” o “Cada mes”)
-          y aquí verás cómo repartirlo para cubrir tus fijos y tus deudas.
+          Agrega en <strong>Ingresos esperados</strong> lo que te va a entrar en {monthLabel} (elige “El próximo mes” o “Cada mes”)
+          y aquí te digo qué pagar primero y qué cuotas alcanzas a cubrir.
         </p>
-        <p className="hf-outlook-sub">Necesitarías al menos {money.format(totalNeed)} para cubrir fijos ({money.format(fixed)}), cuotas ({money.format(debtTotal)}) y el día a día ({money.format(dayToDay)}).</p>
       </div>
     );
   }
@@ -58,37 +45,67 @@ export default function NextMonthPlan({ monthLabel, expected = 0, fixed = 0, deb
       </div>
 
       <ol className="hf-plan-steps">
-        {steps.map((s, i) => {
-          const pctCovered = s.need > 0 ? Math.round((s.covered / s.need) * 100) : 100;
-          return (
-            <li key={s.key} className="hf-plan-step">
-              <div className="hf-plan-step-top">
-                <span className="hf-plan-step-name"><span className="hf-plan-num">{i + 1}</span>{s.label}</span>
-                <span className="hf-plan-step-amt">{money.format(s.need)}</span>
-              </div>
-              <div className="hf-bar hf-bar--sm" aria-hidden="true">
-                <div className={`hf-bar-fill${s.missing > 0 ? " hf-plan-bar--short" : " hf-plan-bar--ok"}`} style={{ width: `${pctCovered}%` }} />
-              </div>
-              <span className={`hf-outlook-sub${s.missing > 0 ? " hf-text-bad" : ""}`}>
-                {s.need === 0 ? s.hint : s.missing > 0 ? `Faltan ${money.format(s.missing)} · ${s.hint}` : `Cubierto ✓ · ${s.hint}`}
-              </span>
-            </li>
-          );
-        })}
+        <li className="hf-plan-step">
+          <div className="hf-plan-step-top">
+            <span className="hf-plan-step-name"><span className="hf-plan-num">1</span>Primero, lo esencial</span>
+            <span className="hf-plan-step-amt">{money.format(essPaidTotal)}</span>
+          </div>
+          {ess.length === 0 ? (
+            <span className="hf-outlook-sub">Marca como esenciales tus pagos de arriendo, servicios, mercado, salud, colegio o mascotas (toca el nombre del pago fijo).</span>
+          ) : (
+            <ul className="hf-plan-items">
+              {ess.map((e) => (
+                <li key={e.id} className={e.ok ? "" : "hf-plan-item--later"}>
+                  <span>{e.ok ? "✓" : "•"} {e.name}</span><span>{money.format(e.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {partial && (
+            <span className="hf-outlook-sub">Para <strong>{partial.name}</strong> tienes {money.format(partial.have)} de {money.format(partial.need)}: úsalos ahí.</span>
+          )}
+          {essMissing.length > 0 && (
+            <span className="hf-outlook-sub">Con lo que te entra cubres {ess.length - essMissing.length} de {ess.length}. Para {essMissing.map((e) => e.name).join(", ")} busca un ingreso extra o un acuerdo de pago.</span>
+          )}
+        </li>
+
+        <li className="hf-plan-step">
+          <div className="hf-plan-step-top">
+            <span className="hf-plan-step-name"><span className="hf-plan-num">2</span>Cubre estas cuotas</span>
+            <span className="hf-plan-step-amt">{money.format(payTotal)}</span>
+          </div>
+          {pay.length > 0 ? (
+            <ul className="hf-plan-items">
+              {pay.map((o) => <li key={`${o.kind}-${o.id}`}><span>✓ {o.name}</span><span>{money.format(o.amount)}</span></li>)}
+            </ul>
+          ) : (
+            <span className="hf-outlook-sub">{others.length ? "Este mes lo esencial se lleva lo que entra. Las cuotas quedan para cuando entre más." : "No tienes cuotas pendientes. 🎉"}</span>
+          )}
+          {wait.length > 0 && (
+            <details className="hf-plan-wait">
+              <summary>Para el próximo mes ({wait.length})</summary>
+              <ul className="hf-plan-items">
+                {wait.map((o) => <li key={`${o.kind}-${o.id}`} className="hf-plan-item--later"><span>{o.name}</span><span>{money.format(o.amount)}</span></li>)}
+              </ul>
+            </details>
+          )}
+        </li>
+
+        <li className="hf-plan-step">
+          <div className="hf-plan-step-top">
+            <span className="hf-plan-step-name"><span className="hf-plan-num">3</span>Te queda para el día a día</span>
+            <span className="hf-plan-step-amt hf-text-good">{money.format(dayToDay)}</span>
+          </div>
+          <span className="hf-outlook-sub">Transporte, salidas, gastos pequeños. Si puedes, aparta una parte para ahorro.</span>
+        </li>
       </ol>
 
-      <p className={`hf-plan-result${rest < 0 ? " hf-plan-result--short" : ""}`}>
-        {rest >= 0
-          ? <>Te sobran <strong>{money.format(rest)}</strong>. Sugerencia: aparta {money.format(Math.round(rest / 2))} para ahorro{debts.length ? <> y abona el resto a <strong>{debts[0].name}</strong> para salir antes de ella</> : null}.</>
-          : <>No alcanza: te faltan <strong>{money.format(-rest)}</strong>{firstShort ? <> desde <strong>{firstShort.label.toLowerCase()}</strong></> : null}. Mira qué pago puedes mover o qué ingreso extra puedes conseguir.</>}
+      <p className="hf-plan-result">
+        <strong>Tu plan de {monthLabel}:</strong>{" "}
+        {essMissing.length === 0 ? `paga lo esencial (${money.format(essTotal)})` : `paga primero ${ess.filter((e) => e.ok).map((e) => e.name).join(", ") || "lo que más urge"}`}
+        {pay.length > 0 ? `, cubre ${pay.length === 1 ? "la cuota de" : `${pay.length} cuotas:`} ${pay.map((o) => o.name).join(", ")}` : ""}
+        {dayToDay > 0 ? ` y usa ${money.format(dayToDay)} para el día a día.` : "."}
       </p>
-
-      {carry !== null && carry < 0 && (
-        <p className="hf-outlook-sub hf-text-bad">Ojo: si este mes cierra como va, arrancas {monthLabel} con {money.format(-carry)} menos. Ese número no está incluido en el plan.</p>
-      )}
-      {carry !== null && carry > 0 && (
-        <p className="hf-outlook-sub">Si este mes cierra como va, te sobran {money.format(carry)} que puedes sumar a {monthLabel}.</p>
-      )}
     </div>
   );
 }

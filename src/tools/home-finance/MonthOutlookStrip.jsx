@@ -21,7 +21,7 @@ const WHEN = [
  * Los ingresos esperados son un plan: no cuentan como dinero recibido.
  */
 export default function MonthOutlookStrip({ expected = [], monthKey, money, fixedTotal = 0, fixedPending = 0, spent = 0, realIncome = 0, onChangeExpected,
-  nextFixed = 0, debts = [], dayToDay = 0 }) {
+  planEssentials = [], planOthers = [] }) {
   const [view, setView] = useState("this");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", amount: "", when: "this" });
@@ -58,8 +58,7 @@ export default function MonthOutlookStrip({ expected = [], monthKey, money, fixe
 
       {view === "next" ? (
         <>
-          <NextMonthPlan monthLabel={nextLabel} expected={nextExpected} fixed={nextFixed} debts={debts} dayToDay={dayToDay}
-            carry={base > 0 || projected > 0 ? left : null} money={money} />
+          <NextMonthPlan monthLabel={nextLabel} expected={nextExpected} essentials={planEssentials} others={planOthers} money={money} />
           <button type="button" className="hf-link hf-plan-edit" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
             {open ? "Cerrar" : "✎ Editar ingresos esperados"}
           </button>
@@ -84,10 +83,10 @@ export default function MonthOutlookStrip({ expected = [], monthKey, money, fixe
         </div>
       </div>
       {(base > 0 || projected > 0) && (
-        <p className={`hf-outlook-note${left < 0 ? " hf-text-bad" : ""}`}>
+        <p className="hf-outlook-note">
           {left >= 0
             ? `Si todo sale así, te quedan ${money.format(left)} este mes.`
-            : `Ojo: vas a gastar ${money.format(-left)} más de lo que ${expectedTotal > 0 ? "esperas recibir" : "te ha entrado"}.`}
+            : `Este mes los gastos van ${money.format(-left)} por encima de lo que ${expectedTotal > 0 ? "esperas recibir" : "te ha entrado"}. En el plan del próximo mes te digo qué pagar primero.`}
         </p>
       )}
 

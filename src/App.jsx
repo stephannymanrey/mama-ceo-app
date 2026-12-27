@@ -27,7 +27,7 @@ import MonthOutlookStrip from "./tools/home-finance/MonthOutlookStrip";
 import DebtsCard from "./tools/home-finance/DebtsCard";
 import VoiceMoneyModal from "./tools/home-finance/VoiceMoneyModal";
 import { monthOf, prevMonthKey, guessAntKind, guessCatKey, ANT_KIND_KEYS, ANT_KINDS, findSimilarMovement,
-  PAY_FREQS, payFreq, paymentOccurrences, isOccurrencePaid, setOccurrencePaid, paymentMonthTotals } from "./tools/home-finance/financeHelpers";
+  PAY_FREQS, payFreq, paymentOccurrences, isOccurrencePaid, setOccurrencePaid, paymentMonthTotals, essentialRank } from "./tools/home-finance/financeHelpers";
 import "./tools/home-finance/HomeFinance.css";
 import Legal from "./Legal";
 import "./App.css";
@@ -2731,7 +2731,7 @@ export default function App() {
   const openEditPayment = (p) => {
     if (!p) return;
     setPaymentForm({ name: p.name || "", amount: String(p.amount || ""), dayOfMonth: String(p.dayOfMonth || ""), catKey: p.catKey || "hogar",
-      frequency: payFreq(p), day2: p.day2 ? String(p.day2) : "" });
+      frequency: payFreq(p), day2: p.day2 ? String(p.day2) : "", essential: typeof p.essential === "boolean" ? p.essential : null });
     setPaymentModal({ type: "home", item: p });
   };
 
@@ -4693,7 +4693,9 @@ export default function App() {
           const freq = isHome && PAY_FREQS.some(f => f.key === paymentForm.frequency) ? paymentForm.frequency : "mensual";
           const day2 = freq === "quincenal" && Number(paymentForm.day2) >= 1 && Number(paymentForm.day2) <= 31 ? Number(paymentForm.day2) : null;
           const fields = { name: paymentForm.name.trim(), amount, dayOfMonth: day,
-            ...(isHome ? { catKey: paymentForm.catKey || "hogar", frequency: freq, day2 } : {}) };
+            ...(isHome ? { catKey: paymentForm.catKey || "hogar", frequency: freq, day2,
+              // Solo se guarda si ella lo cambió; si no, se adivina por el nombre.
+              ...(typeof paymentForm.essential === "boolean" ? { essential: paymentForm.essential } : {}) } : {}) };
           const editing = paymentModal.item;
           if (editing) {
             // Si cambia la frecuencia, lo pagado de este mes se vuelve a marcar desde cero.
@@ -4763,6 +4765,16 @@ export default function App() {
                       <p style={{margin:"6px 0 0",fontSize:"12px",color:"var(--muted)"}}>Si lo dejas vacío, es 15 días después del primero. En el mes suma {Number(paymentForm.amount)>0?money.format(Number(paymentForm.amount)*2):"el doble"}.</p>
                     </div>
                   )}
+                  {isHome && (()=>{
+                    const auto=essentialRank({name:paymentForm.name,catKey:paymentForm.catKey})>=0;
+                    const checked=typeof paymentForm.essential==="boolean"?paymentForm.essential:auto;
+                    return (
+                      <label style={{display:"flex",alignItems:"flex-start",gap:"8px",fontSize:"13px",color:"var(--ink)",cursor:"pointer"}}>
+                        <input type="checkbox" checked={checked} onChange={e=>setPaymentForm(c=>({...c,essential:e.target.checked}))} style={{marginTop:"3px"}}/>
+                        <span><strong>Es esencial</strong> · va primero en tu plan del mes (arriendo, servicios, mercado, salud, colegio, mascotas)</span>
+                      </label>
+                    );
+                  })()}
                   {isHome && paymentForm.frequency==="semanal" && Number(paymentForm.amount)>0 && Number(paymentForm.dayOfMonth)>0 && (
                     <p style={{margin:0,fontSize:"12px",color:"var(--muted)"}}>Este mes toca {paymentOccurrences({dayOfMonth:paymentForm.dayOfMonth,frequency:"semanal"},_currentMonthKey).length} veces: {money.format(Number(paymentForm.amount)*paymentOccurrences({dayOfMonth:paymentForm.dayOfMonth,frequency:"semanal"},_currentMonthKey).length)}.</p>
                   )}
@@ -7306,19 +7318,22 @@ export default function App() {
             return occ.map(o=>({...p,occIdx:o.idx,dayOfMonth:o.day,isPaid:isOccurrencePaid(p,thisMonthKey,o.idx),daysLeft:isPastMonth?-1:o.day-_currentDay,
               occLabel:freq==="quincenal"?`${o.idx+1}ª quincena`:freq==="semanal"?`semana ${o.idx+1}`:"",rowKey:`${p.id}-${o.idx}`}));
           }).sort((a,b)=>a.isPaid!==b.isPaid?(a.isPaid?1:-1):a.daysLeft-b.daysLeft);
-          // Para el plan del próximo mes.
+          // Para el plan del próximo mes: esenciales primero; lo demás (otros fijos y cuotas de deudas) después.
           const nextMonthKey = (()=>{const [y,m]=thisMonthKey.split("-").map(Number);return m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,"0")}`;})();
-          const nextFixedTotal = homePayments.reduce((acc,p)=>acc+paymentMonthTotals(p,nextMonthKey).total,0);
-          // Cuota de cada deuda que sigue activa (primero la más pequeña: es la que se termina antes).
-          const planDebts = homeDebts
-            .map(d=>({id:d.id,name:d.name,remaining:Math.max(0,(Number(d.total)||0)-(Number(d.paid)||0)),monthly:Number(d.monthlyPayment)||0}))
-            .filter(d=>d.remaining>0&&d.monthly>0)
-            .map(d=>({...d,cuota:Math.min(d.monthly,d.remaining)}))
-            .sort((a,b)=>a.remaining-b.remaining);
-          // Día a día = lo que suele gastar fuera de fijos y deudas (el mayor entre este mes y el pasado).
-          const dayToDayOf = (mk)=>homeBudget.filter(r=>monthOf(r)===mk&&(r.type==="Gasto variable"||r.type==="Gasto hormiga")&&!r.linkedPaymentId&&!r.linkedDebtId)
-            .reduce((acc,r)=>acc+(Number(r.amount)||0),0);
-          const planDayToDay = Math.max(dayToDayOf(thisMonthKey), dayToDayOf(prevMonthKey(thisMonthKey)));
+          const planEssentials = [];
+          const planOthers = [];
+          homePayments.forEach(p=>{
+            const amount=paymentMonthTotals(p,nextMonthKey).total;
+            if(amount<=0) return;
+            const rank=essentialRank(p);
+            if(rank>=0) planEssentials.push({id:p.id,name:p.name,amount,rank});
+            else planOthers.push({id:p.id,name:p.name,amount,kind:"fijo"});
+          });
+          homeDebts.forEach(d=>{
+            const remaining=Math.max(0,(Number(d.total)||0)-(Number(d.paid)||0));
+            const monthly=Number(d.monthlyPayment)||0;
+            if(remaining>0&&monthly>0) planOthers.push({id:d.id,name:d.name,amount:Math.min(monthly,remaining),kind:"deuda",remaining});
+          });
           const payTotals = homePayments.reduce((acc,p)=>{const t=paymentMonthTotals(p,thisMonthKey);return {total:acc.total+t.total,paid:acc.paid+t.paid};},{total:0,paid:0});
           const overdueRows=payRows.filter(p=>!p.isPaid&&p.daysLeft<0);
           const todayRows=payRows.filter(p=>!p.isPaid&&p.daysLeft===0);
@@ -7429,7 +7444,7 @@ export default function App() {
                 fixedTotal={payTotals.total} fixedPending={Math.max(0,payTotals.total-payTotals.paid)}
                 spent={totalSpentCats + untaggedSpent} realIncome={realIncome}
                 onChangeExpected={(list)=>setHomeExpectedIncomes(list.slice(-40))}
-                nextFixed={nextFixedTotal} debts={planDebts} dayToDay={planDayToDay}/>}
+                planEssentials={planEssentials} planOthers={planOthers}/>}
               {!isPastMonth&&<div className="hf-summary-actions">
                 <button type="button" className="hf-btn hf-btn--voice" onClick={()=>setVoiceMoneyOpen(true)}>🎙️ Dictar a Abi</button>
                 <button type="button" className="hf-btn hf-btn--green" onClick={()=>{setHomeBudgetForm(c=>({...c,type:"Ingreso",linkedDebtId:""}));setShowBudgetModal(true);}}>+ Ingreso</button>

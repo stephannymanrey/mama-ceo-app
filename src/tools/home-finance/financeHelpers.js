@@ -288,3 +288,60 @@ export function paymentMonthTotals(p, monthKey) {
   const paidCount = occ.filter((o) => isOccurrencePaid(p, monthKey, o.idx)).length;
   return { times: occ.length, total: amount * occ.length, paid: amount * paidCount, paidCount };
 }
+
+// ─── Pagos esenciales (van primero en el plan del mes) ─────────────────────
+// Arriendo, servicios, mercado, salud, colegio y mascotas. Ella puede cambiarlo
+// en cada pago (p.essential true/false); si no lo ha tocado, se adivina.
+const ESSENTIAL_ORDER = [
+  /arriendo|alquiler|renta|hipoteca|administraci[oó]n/i,
+  /servicio|luz|agua|gas\b|energ[ií]a|internet|wifi|celular|plan m[oó]vil|tel[eé]fono/i,
+  /mercado|supermercado|comida|alimenta/i,
+  /salud|medic|eps|droguer|farmacia|terapia|seguro m[eé]dico/i,
+  /colegio|\bcole\b|pensi[oó]n|matr[ií]cula|jard[ií]n|escuela|universidad|ruta escolar/i,
+  /mascota|perr[oa]s?\b|gat[oa]s?\b|veterinari|concentrado/i,
+];
+// "Hogar" no cuenta sola: casi todo pago cae ahí por defecto.
+const ESSENTIAL_CATS = { mercado: 2, salud: 3 };
+/** Posición de prioridad (0 = más importante) o -1 si no es esencial. */
+export function essentialRank(p) {
+  const name = String(p?.name || "");
+  const byName = ESSENTIAL_ORDER.findIndex((re) => re.test(name));
+  if (p?.essential === false) return -1;
+  if (byName >= 0) return byName;
+  if (p?.catKey && ESSENTIAL_CATS[p.catKey] !== undefined) return ESSENTIAL_CATS[p.catKey];
+  return p?.essential === true ? ESSENTIAL_ORDER.length : -1;
+}
+export const isEssentialPayment = (p) => essentialRank(p) >= 0;
+
+// ─── Plan del mes ──────────────────────────────────────────────────────────
+/** Reparto puro (sin estado): esenciales en orden, luego cuotas de menor a mayor. */
+export function planMonth(income, essentials = [], others = []) {
+  let left = income;
+  const ess = [];
+  for (const e of [...essentials].sort((a, b) => a.rank - b.rank)) {
+    const ok = left >= e.amount;
+    if (ok) left -= e.amount;
+    ess.push({ ...e, ok });
+  }
+  const pay = [];
+  const wait = [];
+  // Mientras falte algo esencial, lo que queda va a eso (no a cuotas).
+  const firstMissing = ess.find((e) => !e.ok);
+  let partial = null;
+  if (firstMissing) {
+    if (left > 0) partial = { id: firstMissing.id, name: firstMissing.name, have: left, need: firstMissing.amount };
+    left = 0;
+  }
+  for (const o of [...others].sort((a, b) => a.amount - b.amount)) {
+    if (o.amount <= left) { pay.push(o); left -= o.amount; } else wait.push(o);
+  }
+  return {
+    ess,
+    essTotal: essentials.reduce((s, e) => s + e.amount, 0),
+    essPaidTotal: ess.filter((e) => e.ok).reduce((s, e) => s + e.amount, 0),
+    essMissing: ess.filter((e) => !e.ok),
+    pay, wait, partial,
+    payTotal: pay.reduce((s, o) => s + o.amount, 0),
+    dayToDay: Math.max(0, left),
+  };
+}
