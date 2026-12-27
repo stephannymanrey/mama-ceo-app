@@ -128,6 +128,22 @@ const BUDGET_CATS_DEFAULT = [
   { key: "educacion",       emoji: "📚", label: "Educación",        color: "#059669", budget: 0 },
   { key: "ahorro",          emoji: "🐷", label: "Ahorro",           color: "#2563EB", budget: 0 },
 ];
+// Categorías propias de la usuaria (además de las de siempre). Se guardan junto a las demás
+// en budgetCats con custom: true y una key "c_…"; se limpian al cargar.
+const CUSTOM_CAT_COLORS = ["#E11D48", "#0D9488", "#7C3AED", "#CA8A04", "#4F46E5", "#DB2777", "#0891B2", "#65A30D"];
+const MAX_CUSTOM_CATS = 20;
+function mergeBudgetCats(saved) {
+  if (!Array.isArray(saved)) return BUDGET_CATS_DEFAULT;
+  const defs = BUDGET_CATS_DEFAULT.map(def => { const f = saved.find(s => s && s.key === def.key); return f ? { ...def, budget: Number(f.budget) || 0 } : def; });
+  const custom = saved
+    .filter(s => s && s.custom && typeof s.key === "string" && s.key.startsWith("c_") && !BUDGET_CATS_DEFAULT.some(d => d.key === s.key))
+    .slice(0, MAX_CUSTOM_CATS)
+    .map(s => ({
+      key: s.key.slice(0, 40), emoji: String(s.emoji || "🏷️").slice(0, 4), label: String(s.label || "Categoría").slice(0, 30),
+      color: /^#[0-9a-f]{6}$/i.test(s.color || "") ? s.color : "#64748B", budget: Number(s.budget) || 0, custom: true,
+    }));
+  return [...defs, ...custom];
+}
 const DEFAULT_BIZ_TASK_DURATION = 30;
 const AWAKE_MINUTES_PER_DAY = 16 * 60;
 const homeTaskEstDuration = (t) => t.duration || HOME_CATEGORY_DURATION[t.category] || DEFAULT_HOME_DURATION;
@@ -942,15 +958,15 @@ export default function App() {
 
   const [homeTab, setHomeTab] = useState(0);
   const [budgetCats, setBudgetCats] = useState(() => {
-    const saved = stored?.budgetCats;
-    if (!saved) return BUDGET_CATS_DEFAULT;
-    return BUDGET_CATS_DEFAULT.map(def => { const f = saved.find(s => s.key === def.key); return f ? { ...def, budget: f.budget } : def; });
+    return mergeBudgetCats(stored?.budgetCats);
   });
   const [quickExpModal, setQuickExpModal] = useState(false);
   const [voiceMoneyOpen, setVoiceMoneyOpen] = useState(false);
   const [quickExpForm, setQuickExpForm] = useState({ catKey: "mercado", description: "", amount: "" });
   const [editBudgetCat, setEditBudgetCat] = useState(null);
   const [editBudgetAmt, setEditBudgetAmt] = useState("");
+  const [newCat, setNewCat] = useState(null); // { emoji, label } mientras crea una categoría propia
+  const [bizNoteEdit, setBizNoteEdit] = useState(null); // { id, text } mientras edita la nota de un movimiento del negocio
   const [showMenuModal, setShowMenuModal] = useState(false);
   const [abiMenuPrefs, setAbiMenuPrefs] = useState({ personas: "4", dieta: "normal", pais: "colombia" });
   const [abiMenuSuggestion, setAbiMenuSuggestion] = useState(null);
@@ -1874,9 +1890,7 @@ export default function App() {
     setFamilyMembers(state.familyMembers || []);
     if (state.homeIncomeGoal !== undefined) setHomeIncomeGoal(state.homeIncomeGoal);
     if (state.calcReinvPct !== undefined) setCalcReinvPct(state.calcReinvPct);
-    setBudgetCats(state.budgetCats
-      ? BUDGET_CATS_DEFAULT.map(def => { const f = state.budgetCats.find(s => s.key === def.key); return f ? { ...def, budget: f.budget } : def; })
-      : BUDGET_CATS_DEFAULT);
+    setBudgetCats(mergeBudgetCats(state.budgetCats));
     setAppointments(state.appointments || []);
     setWeekMenu((() => { const wm=state.weekMenu; const mg=v=>!v?{desayuno:"",almuerzo:"",cena:"",snack:""}:typeof v==="string"?{desayuno:"",almuerzo:v,cena:"",snack:""}:{desayuno:"",almuerzo:"",cena:"",snack:"",...v}; return {L:mg(wm?.L),M:mg(wm?.M),X:mg(wm?.X),J:mg(wm?.J),V:mg(wm?.V),S:mg(wm?.S),D:mg(wm?.D)}; })());
     setHomeRoutines(state.homeRoutines || { L:"",M:"",X:"",J:"",V:"",S:"",D:"" });
@@ -2471,6 +2485,7 @@ export default function App() {
   // Datos para el botón "Ver correo" (ver emailLink en financeHelpers).
   const emailOrigin = (item) => ({
     emailMsgId: item.messageId || null, emailBox: item.mailbox || null, emailSubject: item.emailSubject || null,
+    ...(item.note ? { note: String(item.note).slice(0, 140) } : {}),
   });
   const homeRowFromEmail = (item, id) => {
     const dueDate = item.date || getTodayInputValue();
@@ -2479,7 +2494,8 @@ export default function App() {
     const antKind = isIncome ? null
       : ANT_KIND_KEYS.includes(item.antKind) ? item.antKind
       : item.isAnt === false ? null : (item.isAnt ? "otros" : guessAntKind(description));
-    const catKey = isIncome ? null : (BUDGET_CATS_DEFAULT.some(c => c.key === item.category) ? item.category : guessCatKey(description));
+    // Acepta también las categorías propias que ella creó (si la eligió en la bandeja).
+    const catKey = isIncome ? null : ((BUDGET_CATS_DEFAULT.some(c => c.key === item.category) || budgetCats.some(c => c.key === item.category)) ? item.category : guessCatKey(description));
     return {
       id, type: isIncome ? "Ingreso" : antKind ? "Gasto hormiga" : "Gasto variable", description,
       amount: Number(item.amount) || 0, dueDate, createdAt: timestampFromInputDate(dueDate),
@@ -5656,6 +5672,18 @@ export default function App() {
                     <strong>{m.description}</strong>
                     <small>{m.classification} · {m.category} · {m.bank||"Sin banco"}</small>
                     <small>Fecha: {formatShortDate(m.date||m.createdAt)}</small>
+                    {bizNoteEdit?.id===m.id ? (
+                      <form className="biz-note-form" onSubmit={e=>{e.preventDefault();const note=bizNoteEdit.text.trim().slice(0,140);setMovements(c=>c.map(i=>i.id===m.id?{...i,note}:i));setBizNoteEdit(null);}}>
+                        <input className="hf-movs-note" autoFocus value={bizNoteEdit.text} maxLength={140} placeholder="Nota: factura, cliente, proveedor…"
+                          aria-label={`Nota de ${m.description}`} onChange={e=>setBizNoteEdit(n=>({...n,text:e.target.value}))}/>
+                        <button type="submit" className="hf-btn hf-btn--accent">Guardar</button>
+                        <button type="button" className="hf-link" onClick={()=>setBizNoteEdit(null)}>Cancelar</button>
+                      </form>
+                    ) : (
+                      <button type="button" className="biz-note-btn" onClick={()=>setBizNoteEdit({id:m.id,text:m.note||""})}>
+                        {m.note ? `📝 ${m.note}` : "📝 Agregar nota"}
+                      </button>
+                    )}
                   </div>
                   <input className="movement-date-input" type="date" value={inputDateFromValue(m.date||m.createdAt)}
                     onChange={e=>updateMovementDate(m.id,e.target.value)} aria-label={`Fecha de ${m.description}`} />
@@ -7301,7 +7329,33 @@ export default function App() {
                   <h3 style={{margin:"0 0 2px",fontSize:"15px",fontWeight:800}}>Mis categorías</h3>
                   <p style={{margin:0,fontSize:"12px",color:"var(--muted)"}}>Toca una para fijar cuánto quieres gastar al mes</p>
                 </div>
+                {budgetCats.filter(c=>c.custom).length<MAX_CUSTOM_CATS&&(
+                  <button type="button" className="hf-btn hf-btn--outline" onClick={()=>setNewCat(n=>n?null:{emoji:"🏷️",label:""})} aria-expanded={!!newCat}>+ Categoría</button>
+                )}
               </div>
+              {newCat&&(()=>{
+                const label=newCat.label.trim();
+                const exists=budgetCats.some(c=>c.label.toLowerCase()===label.toLowerCase());
+                const save=(e)=>{
+                  e.preventDefault();
+                  if(!label||exists) return;
+                  const used=budgetCats.filter(c=>c.custom).length;
+                  setBudgetCats(prev=>[...prev,{key:`c_${Date.now().toString(36)}`,emoji:(newCat.emoji||"🏷️").trim().slice(0,4)||"🏷️",label:label.slice(0,30),color:CUSTOM_CAT_COLORS[used%CUSTOM_CAT_COLORS.length],budget:0,custom:true}]);
+                  setNewCat(null);
+                };
+                return (
+                  <form className="hf-newcat" onSubmit={save}>
+                    <label className="hf-newcat-emoji">
+                      <input value={newCat.emoji} maxLength={4} onChange={e=>setNewCat(n=>({...n,emoji:e.target.value}))} aria-label="Emoji de la categoría"/>
+                    </label>
+                    <input className="hf-newcat-name" value={newCat.label} maxLength={30} autoFocus placeholder="Ej: Mascotas, Arriendo, Colegio…"
+                      onChange={e=>setNewCat(n=>({...n,label:e.target.value}))} aria-label="Nombre de la categoría"/>
+                    <button type="submit" className="hf-btn hf-btn--accent" disabled={!label||exists}>Agregar</button>
+                    <button type="button" className="hf-link" onClick={()=>setNewCat(null)}>Cancelar</button>
+                    {exists&&<p className="hf-newcat-err">Ya tienes una categoría con ese nombre.</p>}
+                  </form>
+                );
+              })()}
               <div className="pf-cat-grid">
                 {budgetCats.map(cat=>{
                   const spent=spentByCat[cat.key]||0;
@@ -7344,6 +7398,15 @@ export default function App() {
                       <button type="button" onClick={()=>setEditBudgetCat(null)}
                         style={{padding:"10px 12px",background:"var(--line)",border:"none",borderRadius:"8px",cursor:"pointer",fontSize:"13px"}}>✕</button>
                     </div>
+                    {cat.custom&&(
+                      <button type="button" className="hf-link hf-newcat-del" onClick={()=>{
+                        if(!window.confirm(`¿Eliminar la categoría "${cat.label}"? Sus movimientos pasan a Hogar.`)) return;
+                        setHomeBudget(prev=>prev.map(r=>r.catKey===cat.key?{...r,catKey:"hogar"}:r));
+                        setHomePayments(prev=>prev.map(p=>p.catKey===cat.key?{...p,catKey:"hogar"}:p));
+                        setBudgetCats(prev=>prev.filter(c=>c.key!==cat.key));
+                        setEditBudgetCat(null);
+                      }}>Eliminar esta categoría</button>
+                    )}
                   </div>
                 );
               })()}

@@ -269,3 +269,27 @@
 .hf-movs-select { border: 1.5px solid var(--line); border-radius: 9px; background: #fff; padding: 8px 10px; font: inherit; font-size: 13px;
   color: var(--ink); min-height: 38px; max-width: 360px; }
 .hf-movs-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Categoría propia */
+.hf-newcat { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; padding: 12px; border-radius: 10px;
+  background: var(--surface); border: 1px dashed var(--line); }
+.hf-newcat input { border: 1.5px solid var(--line); border-radius: 9px; background: #fff; padding: 8px 10px; font: inherit; font-size: 13px; min-height: 38px; }
+.hf-newcat-emoji input { width: 52px; text-align: center; font-size: 18px; }
+.hf-newcat-name { flex: 1 1 180px; min-width: 0; }
+.hf-newcat input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hf-newcat-err { flex-basis: 100%; margin: 0; font-size: 12px; color: #DC2626; }
+.hf-newcat-del { display: block; margin-top: 10px; color: #DC2626; }
+.hf-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Nota de un movimiento */
+.hf-mov-note { font-size: 11.5px; color: var(--ink); opacity: 0.8; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hf-movs-note { border: 1.5px solid var(--line); border-radius: 9px; background: #fff; padding: 8px 10px; font: inherit; font-size: 13px; min-height: 38px; width: 100%; max-width: 420px; box-sizing: border-box; }
+.hf-movs-note:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Nota en el historial del negocio */
+.biz-note-btn { display: block; margin-top: 3px; border: none; background: none; padding: 2px 0; font: inherit; font-size: 12px;
+  color: var(--muted); cursor: pointer; text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.biz-note-btn:hover { color: var(--accent); }
+.biz-note-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.biz-note-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.biz-note-form .hf-movs-note { flex: 1 1 180px; }

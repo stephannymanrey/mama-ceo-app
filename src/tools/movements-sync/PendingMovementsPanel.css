@@ -89,3 +89,6 @@
 .pms-mail-link { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 700; color: var(--accent); text-decoration: none; }
 .pms-mail-link:hover { text-decoration: underline; }
 .pms-mail-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.pms-note { display: block; width: 100%; max-width: 420px; box-sizing: border-box; margin-top: 6px; border: 1px solid var(--line); border-radius: 8px;
+  background: #fff; padding: 7px 10px; font: inherit; font-size: 12px; min-height: 34px; }
+.pms-note:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

@@ -26,6 +26,7 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
   const [showBanks, setShowBanks] = useState(false);
   const [catOverride, setCatOverride] = useState({}); // item_id → categoría que ella eligió
   const [linkSel, setLinkSel] = useState({}); // item_id → "d:<deuda>" | "p:<pago fijo>"
+  const [notes, setNotes] = useState({}); // item_id → nota que ella escribió
   const targetOf = (id) => {
     const [k, v] = String(linkSel[id] || "").split(":");
     const num = Number(v) || v;
@@ -39,7 +40,12 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
   if (isDash && pending.length === 0) return null;
 
   // Si cambió la categoría, va con la elegida (y deja de contarse como gasto hormiga).
-  const withCat = (item) => (catOverride[item.item_id] ? { ...item, category: catOverride[item.item_id], antKind: null, isAnt: false } : item);
+  // También lleva la nota que ella escribió.
+  const withCat = (item) => {
+    const note = (notes[item.item_id] || "").trim().slice(0, 140);
+    const base = note ? { ...item, note } : item;
+    return catOverride[item.item_id] ? { ...base, category: catOverride[item.item_id], antKind: null, isAnt: false } : base;
+  };
   const fmt = (n) => (money ? money.format(n) : `${currency} ${Number(n || 0).toFixed(2)}`);
 
   const add = async (rawItem, destination) => {
@@ -128,6 +134,9 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
           {!catOverride[item.item_id] && item.antKind && <span className="pms-cat-ant">🐜 {ANT_KINDS.find((k) => k.key === item.antKind)?.label || "Hormiga"}</span>}
         </label>
       ) : describeClass(item) && <p className="pms-item-class">{describeClass(item)}</p>}
+      <input className="pms-note" value={notes[item.item_id] || ""} maxLength={140}
+        placeholder="Nota (opcional): arriendo, recibo de la luz…" aria-label="Nota del movimiento"
+        onChange={(e) => setNotes((o) => ({ ...o, [item.item_id]: e.target.value }))} />
       {emailLink(item) && (
         <a className="pms-mail-link" href={emailLink(item)} target="_blank" rel="noopener noreferrer">Ver correo ↗</a>
       )}

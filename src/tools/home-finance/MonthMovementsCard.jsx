@@ -3,8 +3,8 @@ import { emailLink } from "./financeHelpers";
 
 /**
  * Movimientos del mes (Hogar): la lista de todo lo que entró y salió, para
- * corregir lo que la IA clasificó mal (categoría o tipo), ver el correo de
- * donde salió y borrar lo que sobra.
+ * corregir lo que la IA clasificó mal (categoría o tipo), agregar una nota,
+ * ver el correo de donde salió y borrar lo que sobra.
  *
  * rows: movimientos de este mes (homeBudget), budgetCats, money.
  * debts/payments: para decir "este gasto es el abono de una deuda" o "es un pago fijo".
@@ -23,6 +23,17 @@ const EXPENSE_TYPES = [
   { key: "Ahorro", label: "🐷 Ahorro" },
 ];
 const PAGE = 8;
+
+// Nota libre ("arriendo", "recibo de la luz"…). Se guarda al salir del campo o con Enter.
+function NoteInput({ value, onSave }) {
+  const [draft, setDraft] = useState(value || "");
+  const commit = () => { const v = draft.trim().slice(0, 140); if (v !== (value || "")) onSave(v); };
+  return (
+    <input className="hf-movs-note" value={draft} maxLength={140} placeholder="Ej: arriendo de enero, recibo de la luz…"
+      aria-label="Nota del movimiento" onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />
+  );
+}
 
 export default function MonthMovementsCard({ rows = [], budgetCats = [], money, onUpdate, onDelete, debts = [], payments = [], onLink }) {
   const [filter, setFilter] = useState("all");
@@ -51,7 +62,7 @@ export default function MonthMovementsCard({ rows = [], budgetCats = [], money, 
       <header className="hf-card-head">
         <div>
           <h3 id="hf-movs-title" className="hf-card-title">Movimientos del mes</h3>
-          <p className="hf-card-sub">Toca uno para cambiar su categoría o ver el correo de donde salió</p>
+          <p className="hf-card-sub">Toca uno para cambiar su categoría, ponerle una nota o ver el correo</p>
         </div>
       </header>
 
@@ -84,6 +95,7 @@ export default function MonthMovementsCard({ rows = [], budgetCats = [], money, 
                   <span className="hf-mov-ico" aria-hidden="true">{ico}</span>
                   <span className="hf-mov-info">
                     <span className="hf-mov-desc">{r.description}</span>
+                    {r.note && <span className="hf-mov-note">📝 {r.note}</span>}
                     <span className="hf-mov-meta">{meta}</span>
                   </span>
                   <span className={`hf-mov-amt${isIn ? " hf-text-good" : ""}`}>{isIn ? "+" : "−"}{money.format(r.amount)}</span>
@@ -142,6 +154,8 @@ export default function MonthMovementsCard({ rows = [], budgetCats = [], money, 
                         </div>
                       </>
                     )}
+                    <p className="hf-label">Nota</p>
+                    <NoteInput key={r.id} value={r.note} onSave={(note) => onUpdate(r.id, { note })} />
                     <div className="hf-movs-actions">
                       {link && <a className="hf-btn hf-btn--outline" href={link} target="_blank" rel="noopener noreferrer">Ver correo ↗</a>}
                       {!link && r.source === "correo" && r.emailSubject && (
