@@ -377,3 +377,12 @@
 .hf-plan-wait summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .hf-plan-step-amt.hf-text-good { color: #1D9E75; }
 .pf-pay-match-actions { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+
+/* Deudas prioritarias */
+.hf-star { border: none; background: none; padding: 2px 4px; margin-right: 4px; font-size: 17px; line-height: 1; color: #C9B8A8; cursor: pointer; border-radius: 6px; }
+.hf-star:hover { color: #D97706; }
+.hf-star--on { color: #F59E0B; }
+.hf-star:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hf-plan-items li > span:first-child { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+.hf-plan-items .hf-star { font-size: 15px; margin-left: -24px; margin-right: 6px; }
+.hf-plan-item--abono { background: rgba(245, 158, 11, 0.08); border-radius: 8px; }

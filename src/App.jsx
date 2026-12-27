@@ -7327,12 +7327,12 @@ export default function App() {
             if(amount<=0) return;
             const rank=essentialRank(p);
             if(rank>=0) planEssentials.push({id:p.id,name:p.name,amount,rank});
-            else planOthers.push({id:p.id,name:p.name,amount,kind:"fijo"});
+            else planOthers.push({id:p.id,name:p.name,amount,kind:"fijo",priority:!!p.priority});
           });
           homeDebts.forEach(d=>{
             const remaining=Math.max(0,(Number(d.total)||0)-(Number(d.paid)||0));
             const monthly=Number(d.monthlyPayment)||0;
-            if(remaining>0&&monthly>0) planOthers.push({id:d.id,name:d.name,amount:Math.min(monthly,remaining),kind:"deuda",remaining});
+            if(remaining>0&&monthly>0) planOthers.push({id:d.id,name:d.name,amount:Math.min(monthly,remaining),kind:"deuda",remaining,priority:!!d.priority});
           });
           const payTotals = homePayments.reduce((acc,p)=>{const t=paymentMonthTotals(p,thisMonthKey);return {total:acc.total+t.total,paid:acc.paid+t.paid};},{total:0,paid:0});
           const overdueRows=payRows.filter(p=>!p.isPaid&&p.daysLeft<0);
@@ -7449,7 +7449,10 @@ export default function App() {
                 fixedTotal={payTotals.total} fixedPending={Math.max(0,payTotals.total-payTotals.paid)}
                 spent={totalSpentCats + untaggedSpent} realIncome={realIncome}
                 onChangeExpected={(list)=>setHomeExpectedIncomes(list.slice(-40))}
-                planEssentials={planEssentials} planOthers={planOthers}/>}
+                planEssentials={planEssentials} planOthers={planOthers}
+                onTogglePriority={(o)=>o.kind==="deuda"
+                  ? setHomeDebts(prev=>prev.map(d=>d.id===o.id?{...d,priority:!d.priority}:d))
+                  : setHomePayments(prev=>prev.map(p=>p.id===o.id?{...p,priority:!p.priority}:p))}/>}
               {!isPastMonth&&<div className="hf-summary-actions">
                 <button type="button" className="hf-btn hf-btn--voice" onClick={()=>setVoiceMoneyOpen(true)}>🎙️ Dictar a Abi</button>
                 <button type="button" className="hf-btn hf-btn--green" onClick={()=>{setHomeBudgetForm(c=>({...c,type:"Ingreso",linkedDebtId:""}));setShowBudgetModal(true);}}>+ Ingreso</button>
@@ -7619,7 +7622,8 @@ export default function App() {
               onAdd={()=>{setDebtForm({name:"",total:"",paid:"",monthlyPayment:"",rate:"",payDay:""});setDebtModal({type:"home"});}}
               onEdit={(d)=>{setDebtForm({name:d.name,total:String(d.total),paid:String(d.paid),monthlyPayment:d.monthlyPayment?String(d.monthlyPayment):"",rate:d.rate?String(d.rate):"",payDay:d.payDay?String(d.payDay):""});setDebtModal({type:"home",item:d});}}
               onDelete={(d)=>setHomeDebts(prev=>prev.filter(x=>x.id!==d.id))}
-              onAbono={(d)=>setAbonoModal({type:"home",debtId:d.id,abonoAmt:""})}/>
+              onAbono={(d)=>setAbonoModal({type:"home",debtId:d.id,abonoAmt:""})}
+              onTogglePriority={(d)=>setHomeDebts(prev=>prev.map(x=>x.id===d.id?{...x,priority:!x.priority}:x))}/>
 
             {/* Micrófono siempre a mano en Mis Finanzas: efectivo, otro banco, deudas, abonos */}
             <button type="button" className="hf-fab" onClick={()=>setVoiceMoneyOpen(true)} aria-label="Dictar un movimiento a Abi">

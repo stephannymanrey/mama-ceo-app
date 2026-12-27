@@ -21,7 +21,7 @@ const WHEN = [
  * Los ingresos esperados son un plan: no cuentan como dinero recibido.
  */
 export default function MonthOutlookStrip({ expected = [], monthKey, money, fixedTotal = 0, fixedPending = 0, spent = 0, realIncome = 0, onChangeExpected,
-  planEssentials = [], planOthers = [] }) {
+  planEssentials = [], planOthers = [], onTogglePriority }) {
   const [view, setView] = useState("this");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", amount: "", when: "this" });
@@ -58,7 +58,7 @@ export default function MonthOutlookStrip({ expected = [], monthKey, money, fixe
 
       {view === "next" ? (
         <>
-          <NextMonthPlan monthLabel={nextLabel} expected={nextExpected} essentials={planEssentials} others={planOthers} money={money} />
+          <NextMonthPlan monthLabel={nextLabel} expected={nextExpected} essentials={planEssentials} others={planOthers} money={money} onTogglePriority={onTogglePriority} />
           <button type="button" className="hf-link hf-plan-edit" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
             {open ? "Cerrar" : "✎ Editar ingresos esperados"}
           </button>

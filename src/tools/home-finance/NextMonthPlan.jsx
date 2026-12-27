@@ -11,11 +11,17 @@ import { planMonth } from "./financeHelpers";
  *
  * essentials: [{ id, name, amount, rank }] · others: [{ id, name, amount, kind: "fijo"|"deuda", remaining? }]
  */
-export default function NextMonthPlan({ monthLabel, expected = 0, essentials = [], others = [], money }) {
+export default function NextMonthPlan({ monthLabel, expected = 0, essentials = [], others = [], money, onTogglePriority }) {
   const [pct, setPct] = useState(100);
   const income = Math.round((expected * pct) / 100);
 
-  const { ess, essTotal, essPaidTotal, essMissing, pay, wait, partial, payTotal, dayToDay } = planMonth(income, essentials, others);
+  const { ess, essTotal, essPaidTotal, essMissing, pay, wait, partial, abonos, payTotal, dayToDay } = planMonth(income, essentials, others);
+  // Estrella para marcar una deuda (o pago) como prioritaria desde el mismo plan.
+  const star = (o) => onTogglePriority && (
+    <button type="button" className={`hf-star${o.priority ? " hf-star--on" : ""}`} aria-pressed={!!o.priority}
+      aria-label={o.priority ? `Quitar prioridad a ${o.name}` : `Marcar ${o.name} como prioritaria`}
+      title={o.priority ? "Prioritaria" : "Marcar como prioritaria"} onClick={() => onTogglePriority(o)}>{o.priority ? "★" : "☆"}</button>
+  );
 
   if (expected <= 0) {
     return (
@@ -74,18 +80,27 @@ export default function NextMonthPlan({ monthLabel, expected = 0, essentials = [
             <span className="hf-plan-step-name"><span className="hf-plan-num">2</span>Cubre estas cuotas</span>
             <span className="hf-plan-step-amt">{money.format(payTotal)}</span>
           </div>
-          {pay.length > 0 ? (
+          {pay.length > 0 || abonos.length > 0 ? (
             <ul className="hf-plan-items">
-              {pay.map((o) => <li key={`${o.kind}-${o.id}`}><span>✓ {o.name}</span><span>{money.format(o.amount)}</span></li>)}
+              {pay.map((o) => <li key={`${o.kind}-${o.id}`}><span>{star(o)}✓ {o.name}</span><span>{money.format(o.amount)}</span></li>)}
+              {abonos.map((o) => (
+                <li key={`${o.kind}-${o.id}`} className="hf-plan-item--abono">
+                  <span>{star(o)}➜ {o.name} <span className="hf-outlook-sub">abona aunque sea una parte</span></span>
+                  <span>{money.format(o.abono)} <span className="hf-outlook-sub">de {money.format(o.amount)}</span></span>
+                </li>
+              ))}
             </ul>
           ) : (
             <span className="hf-outlook-sub">{others.length ? "Este mes lo esencial se lleva lo que entra. Las cuotas quedan para cuando entre más." : "No tienes cuotas pendientes. 🎉"}</span>
+          )}
+          {onTogglePriority && others.length > 0 && (
+            <span className="hf-outlook-sub">Toca la ☆ de una deuda para que vaya primero.</span>
           )}
           {wait.length > 0 && (
             <details className="hf-plan-wait">
               <summary>Para el próximo mes ({wait.length})</summary>
               <ul className="hf-plan-items">
-                {wait.map((o) => <li key={`${o.kind}-${o.id}`} className="hf-plan-item--later"><span>{o.name}</span><span>{money.format(o.amount)}</span></li>)}
+                {wait.map((o) => <li key={`${o.kind}-${o.id}`} className="hf-plan-item--later"><span>{star(o)}{o.name}</span><span>{money.format(o.amount)}</span></li>)}
               </ul>
             </details>
           )}
@@ -104,6 +119,7 @@ export default function NextMonthPlan({ monthLabel, expected = 0, essentials = [
         <strong>Tu plan de {monthLabel}:</strong>{" "}
         {essMissing.length === 0 ? `paga lo esencial (${money.format(essTotal)})` : `paga primero ${ess.filter((e) => e.ok).map((e) => e.name).join(", ") || "lo que más urge"}`}
         {pay.length > 0 ? `, cubre ${pay.length === 1 ? "la cuota de" : `${pay.length} cuotas:`} ${pay.map((o) => o.name).join(", ")}` : ""}
+        {abonos.length > 0 ? `, y abona ${abonos.map((o) => `${money.format(o.abono)} a ${o.name}`).join(", ")}` : ""}
         {dayToDay > 0 ? ` y usa ${money.format(dayToDay)} para el día a día.` : "."}
       </p>
     </div>

@@ -332,16 +332,35 @@ export function planMonth(income, essentials = [], others = []) {
     if (left > 0) partial = { id: firstMissing.id, name: firstMissing.name, have: left, need: firstMissing.amount };
     left = 0;
   }
-  for (const o of [...others].sort((a, b) => a.amount - b.amount)) {
-    if (o.amount <= left) { pay.push(o); left -= o.amount; } else wait.push(o);
+  // Las prioritarias (⭐) primero: cuota completa si alcanza; si no, se reparte lo que
+  // queda entre ellas como abono, en proporción a cada cuota. Luego las demás, de menor a mayor.
+  const abonos = [];
+  const prio = others.filter((o) => o.priority).sort((a, b) => a.amount - b.amount);
+  const rest = others.filter((o) => !o.priority).sort((a, b) => a.amount - b.amount);
+  const prioShort = [];
+  for (const o of prio) {
+    if (o.amount <= left) { pay.push(o); left -= o.amount; } else prioShort.push(o);
+  }
+  if (prioShort.length) {
+    const need = prioShort.reduce((s, o) => s + o.amount, 0);
+    const pot = left;
+    for (const o of prioShort) {
+      const abono = Math.floor((pot * o.amount) / need / 1000) * 1000;
+      if (abono > 0) { abonos.push({ ...o, abono }); left -= abono; } else wait.push(o);
+    }
+    wait.push(...rest);
+  } else {
+    for (const o of rest) {
+      if (o.amount <= left) { pay.push(o); left -= o.amount; } else wait.push(o);
+    }
   }
   return {
     ess,
     essTotal: essentials.reduce((s, e) => s + e.amount, 0),
     essPaidTotal: ess.filter((e) => e.ok).reduce((s, e) => s + e.amount, 0),
     essMissing: ess.filter((e) => !e.ok),
-    pay, wait, partial,
-    payTotal: pay.reduce((s, o) => s + o.amount, 0),
+    pay, wait, partial, abonos,
+    payTotal: pay.reduce((s, o) => s + o.amount, 0) + abonos.reduce((s, o) => s + o.abono, 0),
     dayToDay: Math.max(0, left),
   };
 }

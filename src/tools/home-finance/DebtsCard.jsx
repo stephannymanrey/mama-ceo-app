@@ -7,7 +7,7 @@ import { monthsToPayoff, addMonthsLabel } from "./financeHelpers";
  * interés primero) y marca cuál atacar primero. Cuota, tasa y día de pago
  * son opcionales: si la usuaria los llena, calculamos cuándo queda libre.
  */
-export default function DebtsCard({ debts, abonos, money, onAdd, onEdit, onDelete, onAbono }) {
+export default function DebtsCard({ debts, abonos, money, onAdd, onEdit, onDelete, onAbono, onTogglePriority }) {
   const [strategy, setStrategy] = useState("snowball");
   const [showPaid, setShowPaid] = useState(false);
 
@@ -23,9 +23,10 @@ export default function DebtsCard({ debts, abonos, money, onAdd, onEdit, onDelet
   const paidOff = enriched.filter((d) => d.remaining <= 0);
   const hasRates = active.some((d) => Number(d.rate) > 0);
   const effectiveStrategy = strategy === "avalanche" && !hasRates ? "snowball" : strategy;
-  active.sort((a, b) => effectiveStrategy === "avalanche"
+  // Las prioritarias (⭐) van arriba; entre ellas y entre las demás, según la estrategia.
+  active.sort((a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0) || (effectiveStrategy === "avalanche"
     ? (Number(b.rate) || 0) - (Number(a.rate) || 0) || a.remaining - b.remaining
-    : a.remaining - b.remaining);
+    : a.remaining - b.remaining));
 
   const totalDebt = enriched.reduce((s, d) => s + d.total, 0);
   const totalPaid = enriched.reduce((s, d) => s + Math.min(d.paid, d.total), 0);
@@ -89,6 +90,11 @@ export default function DebtsCard({ debts, abonos, money, onAdd, onEdit, onDelet
             {active.map((d, idx) => (
               <li key={d.id} className={`hf-debt${idx === 0 && active.length > 1 ? " hf-debt--focus" : ""}`}>
                 <div className="hf-debt-top">
+                  {onTogglePriority && (
+                    <button type="button" className={`hf-star${d.priority ? " hf-star--on" : ""}`} aria-pressed={!!d.priority}
+                      aria-label={d.priority ? `Quitar prioridad a ${d.name}` : `Marcar ${d.name} como prioritaria`}
+                      title={d.priority ? "Prioritaria: va primero en tu plan" : "Marcar como prioritaria"} onClick={() => onTogglePriority(d)}>{d.priority ? "★" : "☆"}</button>
+                  )}
                   <button type="button" className="hf-debt-name" onClick={() => onEdit(d)} aria-label={`Editar ${d.name}`}>
                     {d.name} <span aria-hidden="true" className="hf-muted">✎</span>
                   </button>
