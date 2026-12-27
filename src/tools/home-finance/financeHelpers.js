@@ -247,7 +247,13 @@ const clampDay = (d, last) => Math.min(last, Math.max(1, Math.round(Number(d) ||
 export const payFreq = (p) => (PAY_FREQS.some((f) => f.key === p?.frequency) ? p.frequency : "mensual");
 
 /** Días del mes en que toca ese pago: [{ idx, day }]. */
+/** ¿El pago ya empezó en ese mes? Un pago con startMonth "2027-01" no cuenta en diciembre. */
+export function paymentStarted(p, monthKey) {
+  return !p?.startMonth || String(monthKey) >= String(p.startMonth);
+}
+
 export function paymentOccurrences(p, monthKey) {
+  if (!paymentStarted(p, monthKey)) return [];
   const last = lastDayOf(monthKey);
   const d1 = clampDay(p.dayOfMonth, last);
   const freq = payFreq(p);

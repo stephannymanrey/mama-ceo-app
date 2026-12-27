@@ -86,7 +86,7 @@ export default function MonthOutlookStrip({ expected = [], monthKey, money, fixe
         <p className="hf-outlook-note">
           {left >= 0
             ? `Si todo sale así, te quedan ${money.format(left)} este mes.`
-            : `Este mes los gastos van ${money.format(-left)} por encima de lo que ${expectedTotal > 0 ? "esperas recibir" : "te ha entrado"}. En el plan del próximo mes te digo qué pagar primero.`}
+            : `Este mes salió un poco más de lo que entró; es normal en meses de fin de año. Mira el plan de ${nextLabel}: ahí te digo qué cubrir primero.`}
         </p>
       )}
 

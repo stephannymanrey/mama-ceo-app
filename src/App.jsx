@@ -27,7 +27,7 @@ import MonthOutlookStrip from "./tools/home-finance/MonthOutlookStrip";
 import DebtsCard from "./tools/home-finance/DebtsCard";
 import VoiceMoneyModal from "./tools/home-finance/VoiceMoneyModal";
 import { monthOf, prevMonthKey, guessAntKind, guessCatKey, ANT_KIND_KEYS, ANT_KINDS, findSimilarMovement,
-  PAY_FREQS, payFreq, paymentOccurrences, isOccurrencePaid, setOccurrencePaid, paymentMonthTotals, essentialRank } from "./tools/home-finance/financeHelpers";
+  PAY_FREQS, payFreq, paymentOccurrences, isOccurrencePaid, setOccurrencePaid, paymentMonthTotals, essentialRank, paymentStarted } from "./tools/home-finance/financeHelpers";
 import "./tools/home-finance/HomeFinance.css";
 import Legal from "./Legal";
 import "./App.css";
@@ -2731,7 +2731,7 @@ export default function App() {
   const openEditPayment = (p) => {
     if (!p) return;
     setPaymentForm({ name: p.name || "", amount: String(p.amount || ""), dayOfMonth: String(p.dayOfMonth || ""), catKey: p.catKey || "hogar",
-      frequency: payFreq(p), day2: p.day2 ? String(p.day2) : "", essential: typeof p.essential === "boolean" ? p.essential : null });
+      frequency: payFreq(p), day2: p.day2 ? String(p.day2) : "", essential: typeof p.essential === "boolean" ? p.essential : null, startMonth: p.startMonth || "" });
     setPaymentModal({ type: "home", item: p });
   };
 
@@ -4692,7 +4692,8 @@ export default function App() {
           // La frecuencia (quincenal/semanal) también es solo del hogar.
           const freq = isHome && PAY_FREQS.some(f => f.key === paymentForm.frequency) ? paymentForm.frequency : "mensual";
           const day2 = freq === "quincenal" && Number(paymentForm.day2) >= 1 && Number(paymentForm.day2) <= 31 ? Number(paymentForm.day2) : null;
-          const fields = { name: paymentForm.name.trim(), amount, dayOfMonth: day,
+          const startMonth = isHome && /^\d{4}-\d{2}$/.test(paymentForm.startMonth || "") && paymentForm.startMonth > _currentMonthKey ? paymentForm.startMonth : null;
+          const fields = { name: paymentForm.name.trim(), amount, dayOfMonth: day, ...(isHome ? { startMonth } : {}),
             ...(isHome ? { catKey: paymentForm.catKey || "hogar", frequency: freq, day2,
               // Solo se guarda si ella lo cambió; si no, se adivina por el nombre.
               ...(typeof paymentForm.essential === "boolean" ? { essential: paymentForm.essential } : {}) } : {}) };
@@ -4765,6 +4766,27 @@ export default function App() {
                       <p style={{margin:"6px 0 0",fontSize:"12px",color:"var(--muted)"}}>Si lo dejas vacío, es 15 días después del primero. En el mes suma {Number(paymentForm.amount)>0?money.format(Number(paymentForm.amount)*2):"el doble"}.</p>
                     </div>
                   )}
+                  {isHome && (()=>{
+                    const opts=[];
+                    let [yy,mm]=_currentMonthKey.split("-").map(Number);
+                    for(let i=0;i<7;i++){
+                      const key=`${yy}-${String(mm).padStart(2,"0")}`;
+                      const label=new Date(yy,mm-1,1).toLocaleDateString("es-CO",{month:"long",year:"numeric"});
+                      opts.push({key:i===0?"":key,label:i===0?`Desde este mes (${label})`:`Desde ${label}`});
+                      mm++; if(mm>12){mm=1;yy++;}
+                    }
+                    const cur=paymentForm.startMonth&&paymentForm.startMonth>_currentMonthKey?paymentForm.startMonth:"";
+                    return (
+                      <div>
+                        <label style={{display:"block",fontSize:"11px",fontWeight:700,color:"var(--muted)",textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:"7px"}}>¿Desde cuándo lo pagas?</label>
+                        <select value={cur} onChange={e=>setPaymentForm(c=>({...c,startMonth:e.target.value}))}
+                          style={{width:"100%",padding:"11px 14px",border:"1px solid var(--line)",borderRadius:"10px",font:"inherit",fontSize:"14px",background:"#faf7f5",outline:"none",boxSizing:"border-box"}}>
+                          {opts.map(o=><option key={o.key||"now"} value={o.key}>{o.label}</option>)}
+                        </select>
+                        {cur&&<p style={{margin:"6px 0 0",fontSize:"12px",color:"var(--muted)"}}>Antes de ese mes no cuenta en tus fijos ni en tus totales.</p>}
+                      </div>
+                    );
+                  })()}
                   {isHome && (()=>{
                     const auto=essentialRank({name:paymentForm.name,catKey:paymentForm.catKey})>=0;
                     const checked=typeof paymentForm.essential==="boolean"?paymentForm.essential:auto;
@@ -7335,6 +7357,12 @@ export default function App() {
             if(remaining>0&&monthly>0) planOthers.push({id:d.id,name:d.name,amount:Math.min(monthly,remaining),kind:"deuda",remaining,priority:!!d.priority});
           });
           const payTotals = homePayments.reduce((acc,p)=>{const t=paymentMonthTotals(p,thisMonthKey);return {total:acc.total+t.total,paid:acc.paid+t.paid};},{total:0,paid:0});
+          const notStartedPays = homePayments.filter(p=>!paymentStarted(p,thisMonthKey));
+          const nextMonthName = new Date(Number(nextMonthKey.slice(0,4)),Number(nextMonthKey.slice(5,7))-1,1).toLocaleDateString("es-CO",{month:"long"});
+          const startAllNextMonth = () => {
+            if(!window.confirm(`¿Estos pagos fijos empiezan en ${nextMonthName}? Dejarán de contar en este mes y aparecerán desde ${nextMonthName}.`)) return;
+            setHomePayments(prev=>prev.map(p=>paymentMonthTotals(p,thisMonthKey).paidCount>0||!paymentStarted(p,thisMonthKey)?p:{...p,startMonth:nextMonthKey}));
+          };
           const overdueRows=payRows.filter(p=>!p.isPaid&&p.daysLeft<0);
           const todayRows=payRows.filter(p=>!p.isPaid&&p.daysLeft===0);
           const weekRows=payRows.filter(p=>!p.isPaid&&p.daysLeft>0&&p.daysLeft<=7);
@@ -7590,7 +7618,10 @@ export default function App() {
                 </div>
                 <button type="button" className="hf-btn hf-btn--outline" onClick={()=>{setPaymentForm({name:"",amount:"",dayOfMonth:"",catKey:"hogar",frequency:"mensual",day2:""});setPaymentModal({type:"home"});}}>+ Pago fijo</button>
               </header>
-              {homePayments.length>0&&(
+              {!isPastMonth&&thisMonthKey===_currentMonthKey&&payRows.length>0&&paidRows.length===0&&(
+                <p className="pf-pay-start">¿Empiezas a pagarlos en {nextMonthName}? <button type="button" className="hf-link" onClick={startAllNextMonth}>Que empiecen en {nextMonthName}</button></p>
+              )}
+              {homePayments.length>0&&payRows.length>0&&(
                 <div className="pf-pay-totals">
                   <div><span>Total del mes</span><strong>{money.format(payTotals.total)}</strong></div>
                   <div><span>Pagado</span><strong className="hf-text-good">{money.format(payTotals.paid)}</strong></div>
@@ -7606,6 +7637,17 @@ export default function App() {
                   {weekRows.length>0&&(<div className="pf-pay-group"><p className="pf-pay-group-lbl">Esta semana</p>{weekRows.map(p=><PayRow key={p.rowKey} p={p} urgency="soon"/>)}</div>)}
                   {laterRows.length>0&&(<div className="pf-pay-group"><p className="pf-pay-group-lbl">Próximamente</p>{laterRows.map(p=><PayRow key={p.rowKey} p={p} urgency="later"/>)}</div>)}
                   {paidRows.length>0&&(<div className="pf-pay-group"><p className="pf-pay-group-lbl pf-pay-group-lbl--paid">Pagado este mes ✓</p>{paidRows.map(p=><PayRow key={p.rowKey} p={p} urgency="paid"/>)}</div>)}
+                  {notStartedPays.length>0&&(
+                    <div className="pf-pay-group">
+                      <p className="pf-pay-group-lbl">Empiezan más adelante · no cuentan este mes</p>
+                      {notStartedPays.map(p=>(
+                        <div key={p.id} className="pf-pay-later">
+                          <button type="button" className="pf-pay-edit" onClick={()=>openEditPayment(p)} aria-label={`Editar ${p.name}`}>{p.name}</button>
+                          <span>{money.format(paymentMonthTotals({...p,startMonth:null},p.startMonth).total)} · desde {new Date(Number(p.startMonth.slice(0,4)),Number(p.startMonth.slice(5,7))-1,1).toLocaleDateString("es-CO",{month:"long",year:"numeric"})}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </>
               )}
             </section>
