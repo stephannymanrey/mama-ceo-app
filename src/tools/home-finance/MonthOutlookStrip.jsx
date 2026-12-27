@@ -1,5 +1,15 @@
 import { useState } from "react";
 
+const nextMonthOf = (monthKey) => {
+  const [y, m] = monthKey.split("-").map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+};
+const WHEN = [
+  { key: "this", label: "Este mes" },
+  { key: "next", label: "El próximo mes" },
+  { key: "every", label: "Cada mes" },
+];
+
 /**
  * Fila pequeña debajo de "Mi mes": lo que espero que entre, lo fijo del mes y
  * cuánto voy a gastar en total (lo gastado + lo fijo que falta por pagar).
@@ -9,9 +19,12 @@ import { useState } from "react";
  */
 export default function MonthOutlookStrip({ expected = [], monthKey, money, fixedTotal = 0, fixedPending = 0, spent = 0, realIncome = 0, onChangeExpected }) {
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: "", amount: "", onlyThisMonth: true });
+  const [form, setForm] = useState({ name: "", amount: "", when: "this" });
+  const nextKey = nextMonthOf(monthKey);
 
   const monthItems = expected.filter((e) => !e.month || e.month === monthKey);
+  // En la lista también se ven los del próximo mes (todavía no suman).
+  const listItems = expected.filter((e) => !e.month || e.month === monthKey || e.month === nextKey);
   const expectedTotal = monthItems.reduce((s, e) => s + (Number(e.amount) || 0), 0);
   const projected = spent + fixedPending;
   const base = expectedTotal > 0 ? expectedTotal : realIncome;
@@ -21,8 +34,9 @@ export default function MonthOutlookStrip({ expected = [], monthKey, money, fixe
     e.preventDefault();
     const amount = Number(String(form.amount).replace(/[^\d.]/g, ""));
     if (!form.name.trim() || !amount) return;
-    onChangeExpected([...expected, { id: Date.now(), name: form.name.trim().slice(0, 60), amount, month: form.onlyThisMonth ? monthKey : null }]);
-    setForm({ name: "", amount: "", onlyThisMonth: form.onlyThisMonth });
+    const month = form.when === "this" ? monthKey : form.when === "next" ? nextKey : null;
+    onChangeExpected([...expected, { id: Date.now(), name: form.name.trim().slice(0, 60), amount, month }]);
+    setForm({ name: "", amount: "", when: form.when });
   };
   const remove = (id) => onChangeExpected(expected.filter((x) => x.id !== id));
 
@@ -56,11 +70,11 @@ export default function MonthOutlookStrip({ expected = [], monthKey, money, fixe
       {open && (
         <div className="hf-outlook-edit">
           <p className="hf-label">Lo que sé que me va a entrar</p>
-          {monthItems.length > 0 && (
+          {listItems.length > 0 && (
             <ul className="hf-outlook-list">
-              {monthItems.map((e) => (
-                <li key={e.id}>
-                  <span>{e.name} <span className="hf-outlook-sub">· {e.month ? "solo este mes" : "cada mes"}</span></span>
+              {listItems.map((e) => (
+                <li key={e.id} className={e.month === nextKey ? "hf-outlook-next" : ""}>
+                  <span>{e.name} <span className="hf-outlook-sub">· {!e.month ? "cada mes" : e.month === nextKey ? "próximo mes" : "este mes"}</span></span>
                   <strong>{money.format(e.amount)}</strong>
                   <button type="button" className="hf-del" onClick={() => remove(e.id)} aria-label={`Quitar ${e.name}`}>×</button>
                 </li>
@@ -70,15 +84,17 @@ export default function MonthOutlookStrip({ expected = [], monthKey, money, fixe
           <form className="hf-newcat" onSubmit={add}>
             <input className="hf-newcat-name" value={form.name} maxLength={60} placeholder="Ej: Sueldo, Cliente Laura, Ventas"
               aria-label="Nombre del ingreso" onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
-            <input className="hf-outlook-amt" inputMode="numeric" value={form.amount} placeholder="$ 0" aria-label="Monto"
-              onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value.replace(/[^\d]/g, "") }))} />
-            <label className="hf-outlook-check">
-              <input type="checkbox" checked={form.onlyThisMonth} onChange={(e) => setForm((f) => ({ ...f, onlyThisMonth: e.target.checked }))} />
-              Solo este mes
-            </label>
+            <input className="hf-outlook-amt" inputMode="numeric" value={form.amount ? Number(form.amount).toLocaleString("es-CO") : ""} placeholder="$ 0" aria-label="Monto"
+              onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value.replace(/[^\d]/g, "").slice(0, 12) }))} />
+            <div className="hf-seg hf-seg--wrap" role="group" aria-label="¿Cuándo te entra?">
+              {WHEN.map((w) => (
+                <button key={w.key} type="button" aria-pressed={form.when === w.key} className={form.when === w.key ? "hf-seg-on hf-seg-on--in" : ""}
+                  onClick={() => setForm((f) => ({ ...f, when: w.key }))}>{w.label}</button>
+              ))}
+            </div>
             <button type="submit" className="hf-btn hf-btn--green" disabled={!form.name.trim() || !Number(form.amount)}>Agregar</button>
           </form>
-          <p className="hf-outlook-sub">Es tu plan: no se suma a lo que ya te entró. Cuando llegue, regístralo como ingreso.</p>
+          <p className="hf-outlook-sub">Es tu plan: no se suma a lo que ya te entró. Lo del próximo mes empieza a contar cuando llegue ese mes.</p>
         </div>
       )}
     </div>
