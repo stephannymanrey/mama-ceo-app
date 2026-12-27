@@ -7361,13 +7361,18 @@ export default function App() {
               {!p.isPaid&&(()=>{
                 // ¿Ya lo pagó y llegó como gasto (p. ej. del correo)? Mismo monto este mes y sin conectar.
                 const amt=Number(p.amount)||0;
+                const orig=homePayments.find(x=>x.id===p.id);
+                const notThese=orig?.notMatch||[]; // movimientos que ella dijo "no es este"
                 const match=homeBudget.find(r=>monthOf(r)===thisMonthKey&&r.type!=="Ingreso"&&r.type!=="Ahorro"&&!r.linkedPaymentId&&!r.linkedDebtId
-                  &&Math.abs((Number(r.amount)||0)-amt)<=Math.max(1,amt*0.01));
+                  &&!notThese.includes(r.id)&&Math.abs((Number(r.amount)||0)-amt)<=Math.max(1,amt*0.01));
                 if(!match) return null;
                 return (
                   <div className="pf-pay-match">
                     <span>¿Ya lo pagaste? Encontré <strong>{match.description}</strong> ({match.dueDate?`${match.dueDate.slice(8,10)}/${match.dueDate.slice(5,7)}`:""})</span>
-                    <button type="button" className="hf-btn hf-btn--green" onClick={()=>linkHomeRow(match,{paymentId:p.id})}>Sí, es este</button>
+                    <span className="pf-pay-match-actions">
+                      <button type="button" className="hf-btn hf-btn--green" onClick={()=>linkHomeRow(match,{paymentId:p.id})}>Sí, es este</button>
+                      <button type="button" className="hf-btn hf-btn--outline" onClick={()=>setHomePayments(prev=>prev.map(x=>x.id===p.id?{...x,notMatch:[...(x.notMatch||[]),match.id].slice(-30)}:x))}>No es este</button>
+                    </span>
                   </div>
                 );
               })()}
