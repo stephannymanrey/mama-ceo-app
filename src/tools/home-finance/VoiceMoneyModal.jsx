@@ -191,6 +191,11 @@ export default function VoiceMoneyModal({ onClose, callAi, budgetCats, onConfirm
                       {debts.map((d) => <option key={d.id} value={String(d.id)}>{d.name}</option>)}
                     </select>
                   )}
+                  <label className="hf-review-date">
+                    <span>Fecha</span>
+                    <input type="date" className="hf-input hf-input--sm" value={it.date || ""} max={localToday()}
+                      onChange={(e) => update(it._id, { date: e.target.value })} />
+                  </label>
                   {it.method && <span className="hf-chip">{METHOD_LABEL[it.method] || it.method}</span>}
                   {it.type === "expense" && (
                     <div className="hf-review-row hf-review-row--wrap">

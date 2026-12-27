@@ -154,6 +154,11 @@ export default function MonthMovementsCard({ rows = [], budgetCats = [], money, 
                         </div>
                       </>
                     )}
+                    <label className="hf-review-date">
+                      <span>Fecha</span>
+                      <input type="date" className="hf-input hf-input--sm" value={r.dueDate || ""}
+                        onChange={(e) => e.target.value && onUpdate(r.id, { dueDate: e.target.value, createdAt: new Date(`${e.target.value}T12:00:00`).getTime() })} />
+                    </label>
                     <p className="hf-label">Nota</p>
                     <NoteInput key={r.id} value={r.note} onSave={(note) => onUpdate(r.id, { note })} />
                     <div className="hf-movs-actions">
