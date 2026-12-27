@@ -7474,9 +7474,9 @@ export default function App() {
                 </div>
               )}
               {!isPastMonth&&<MonthOutlookStrip expected={homeExpectedIncomes} monthKey={thisMonthKey} money={money}
-                fixedTotal={payTotals.total} fixedPending={Math.max(0,payTotals.total-payTotals.paid)}
+                fixedTotal={payTotals.total} fixedPending={Math.max(0,payTotals.total-payTotals.paid)} fixedLaterCount={notStartedPays.length}
                 spent={totalSpentCats + untaggedSpent} realIncome={realIncome}
-                onChangeExpected={(list)=>setHomeExpectedIncomes(list.slice(-40))}
+                onChangeExpected={(list)=>setHomeExpectedIncomes(list.filter(e=>!e.month||e.month>=prevMonthKey(prevMonthKey(_currentMonthKey))).slice(-200))}
                 planEssentials={planEssentials} planOthers={planOthers}
                 onTogglePriority={(o)=>o.kind==="deuda"
                   ? setHomeDebts(prev=>prev.map(d=>d.id===o.id?{...d,priority:!d.priority}:d))

@@ -10,8 +10,16 @@ const nextMonthOf = (monthKey) => {
 const WHEN = [
   { key: "this", label: "Este mes" },
   { key: "next", label: "El próximo mes" },
+  { key: "months", label: "Elegir meses" },
   { key: "every", label: "Cada mes" },
 ];
+const addMonths = (monthKey, n) => {
+  const [y, m] = monthKey.split("-").map(Number);
+  const t = y * 12 + (m - 1) + n;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
+};
+const monthName = (key) => MONTHS_ES[Number(key.slice(5, 7)) - 1];
+const monthLong = (key) => `${monthName(key)} ${key.slice(0, 4)}`;
 
 /**
  * Fila pequeña debajo de "Mi mes": lo que espero que entre, lo fijo del mes y
@@ -20,16 +28,25 @@ const WHEN = [
  * expected: [{ id, name, amount, month }] — month null = cada mes; "2026-12" = solo ese mes.
  * Los ingresos esperados son un plan: no cuentan como dinero recibido.
  */
-export default function MonthOutlookStrip({ expected = [], monthKey, money, fixedTotal = 0, fixedPending = 0, spent = 0, realIncome = 0, onChangeExpected,
+export default function MonthOutlookStrip({ expected = [], monthKey, money, fixedTotal = 0, fixedPending = 0, fixedLaterCount = 0, spent = 0, realIncome = 0, onChangeExpected,
   planEssentials = [], planOthers = [], onTogglePriority }) {
   const [view, setView] = useState("this");
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: "", amount: "", when: "this" });
+  const [form, setForm] = useState({ name: "", amount: "", when: "this", months: [] });
   const nextKey = nextMonthOf(monthKey);
+  // Los próximos 12 meses (desde el siguiente) para elegir varios a la vez.
+  const pickMonths = Array.from({ length: 12 }, (_, i) => addMonths(monthKey, i + 1));
 
   const monthItems = expected.filter((e) => !e.month || e.month === monthKey);
-  // En la lista también se ven los del próximo mes (todavía no suman).
-  const listItems = expected.filter((e) => !e.month || e.month === monthKey || e.month === nextKey);
+  // En la lista se ven este mes, cada mes y los meses que vienen (todavía no suman), agrupados.
+  const futureKeys = [...new Set(expected.filter((e) => e.month && e.month > monthKey).map((e) => e.month))].sort();
+  const groups = [
+    { key: "every", label: "Cada mes", items: expected.filter((e) => !e.month) },
+    { key: monthKey, label: `Este mes · ${monthName(monthKey)}`, items: expected.filter((e) => e.month === monthKey) },
+    ...futureKeys.map((k) => ({ key: k, label: monthLong(k), future: true, items: expected.filter((e) => e.month === k) })),
+  ].filter((g) => g.items.length > 0);
+  const everyTotal = expected.filter((e) => !e.month).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const yearTotal = pickMonths.reduce((s, k) => s + everyTotal + expected.filter((e) => e.month === k).reduce((a, e) => a + (Number(e.amount) || 0), 0), 0);
   const expectedTotal = monthItems.reduce((s, e) => s + (Number(e.amount) || 0), 0);
   const projected = spent + fixedPending;
   const base = expectedTotal > 0 ? expectedTotal : realIncome;
@@ -41,11 +58,20 @@ export default function MonthOutlookStrip({ expected = [], monthKey, money, fixe
     e.preventDefault();
     const amount = Number(String(form.amount).replace(/[^\d.]/g, ""));
     if (!form.name.trim() || !amount) return;
-    const month = form.when === "this" ? monthKey : form.when === "next" ? nextKey : null;
-    onChangeExpected([...expected, { id: Date.now(), name: form.name.trim().slice(0, 60), amount, month }]);
-    setForm({ name: "", amount: "", when: form.when });
+    const name = form.name.trim().slice(0, 60);
+    if (form.when === "months") {
+      if (!form.months.length) return;
+      const now = Date.now();
+      onChangeExpected([...expected, ...[...form.months].sort().map((month, i) => ({ id: now + i, name, amount, month }))]);
+    } else {
+      const month = form.when === "this" ? monthKey : form.when === "next" ? nextKey : null;
+      onChangeExpected([...expected, { id: Date.now(), name, amount, month }]);
+    }
+    setForm({ name: "", amount: "", when: form.when, months: form.months });
   };
   const remove = (id) => onChangeExpected(expected.filter((x) => x.id !== id));
+  const toggleMonth = (k) => setForm((f) => ({ ...f, months: f.months.includes(k) ? f.months.filter((x) => x !== k) : [...f.months, k] }));
+  const allPicked = pickMonths.every((k) => form.months.includes(k));
 
   return (
     <div className="hf-outlook">
@@ -74,7 +100,7 @@ export default function MonthOutlookStrip({ expected = [], monthKey, money, fixe
         <div className="hf-outlook-cell">
           <span className="hf-outlook-lbl">Fijos del mes</span>
           <strong>{money.format(fixedTotal)}</strong>
-          <span className="hf-outlook-sub">{fixedPending > 0 ? `faltan ${money.format(fixedPending)}` : "todo pagado"}</span>
+          <span className="hf-outlook-sub">{fixedPending > 0 ? `faltan ${money.format(fixedPending)}` : fixedTotal === 0 && fixedLaterCount > 0 ? `empiezan en ${nextLabel}` : fixedTotal === 0 ? "sin pagos este mes" : "todo pagado"}</span>
         </div>
         <div className="hf-outlook-cell">
           <span className="hf-outlook-lbl">Gasto total del mes</span>
@@ -96,16 +122,25 @@ export default function MonthOutlookStrip({ expected = [], monthKey, money, fixe
       {open && (
         <div className="hf-outlook-edit">
           <p className="hf-label">Lo que sé que me va a entrar</p>
-          {listItems.length > 0 && (
-            <ul className="hf-outlook-list">
-              {listItems.map((e) => (
-                <li key={e.id} className={e.month === nextKey ? "hf-outlook-next" : ""}>
-                  <span>{e.name} <span className="hf-outlook-sub">· {!e.month ? "cada mes" : e.month === nextKey ? "próximo mes" : "este mes"}</span></span>
-                  <strong>{money.format(e.amount)}</strong>
-                  <button type="button" className="hf-del" onClick={() => remove(e.id)} aria-label={`Quitar ${e.name}`}>×</button>
-                </li>
-              ))}
-            </ul>
+          {groups.map((g) => (
+            <div key={g.key} className="hf-outlook-group">
+              <p className="hf-outlook-group-lbl">
+                <span>{g.label}</span>
+                <span>{money.format(g.items.reduce((s, e) => s + (Number(e.amount) || 0), 0))}</span>
+              </p>
+              <ul className="hf-outlook-list">
+                {g.items.map((e) => (
+                  <li key={e.id} className={g.future ? "hf-outlook-next" : ""}>
+                    <span>{e.name}</span>
+                    <strong>{money.format(e.amount)}</strong>
+                    <button type="button" className="hf-del" onClick={() => remove(e.id)} aria-label={`Quitar ${e.name} de ${g.label}`}>×</button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          {yearTotal > 0 && (
+            <p className="hf-outlook-year">En los próximos 12 meses esperas <strong>{money.format(yearTotal)}</strong>.</p>
           )}
           <form className="hf-newcat" onSubmit={add}>
             <input className="hf-newcat-name" value={form.name} maxLength={60} placeholder="Ej: Sueldo, Cliente Laura, Ventas"
@@ -118,9 +153,22 @@ export default function MonthOutlookStrip({ expected = [], monthKey, money, fixe
                   onClick={() => setForm((f) => ({ ...f, when: w.key }))}>{w.label}</button>
               ))}
             </div>
-            <button type="submit" className="hf-btn hf-btn--green" disabled={!form.name.trim() || !Number(form.amount)}>Agregar</button>
+            {form.when === "months" && (
+              <div className="hf-outlook-months" role="group" aria-label="¿En qué meses te entra?">
+                <button type="button" className="hf-link" onClick={() => setForm((f) => ({ ...f, months: allPicked ? [] : [...pickMonths] }))}>
+                  {allPicked ? "Quitar todos" : "Todo el año"}
+                </button>
+                {pickMonths.map((k) => (
+                  <button key={k} type="button" aria-pressed={form.months.includes(k)} className={`hf-month-pick${form.months.includes(k) ? " hf-month-pick--on" : ""}`}
+                    onClick={() => toggleMonth(k)}>{monthName(k).slice(0, 3)}{k.slice(0, 4) !== monthKey.slice(0, 4) ? ` ${k.slice(2, 4)}` : ""}</button>
+                ))}
+              </div>
+            )}
+            <button type="submit" className="hf-btn hf-btn--green" disabled={!form.name.trim() || !Number(form.amount) || (form.when === "months" && !form.months.length)}>
+              {form.when === "months" && form.months.length > 1 ? `Agregar en ${form.months.length} meses` : "Agregar"}
+            </button>
           </form>
-          <p className="hf-outlook-sub">Es tu plan: no se suma a lo que ya te entró. Lo del próximo mes empieza a contar cuando llegue ese mes.</p>
+          <p className="hf-outlook-sub">Es tu plan: no se suma a lo que ya te entró. Lo de otros meses empieza a contar cuando llegue ese mes.</p>
         </div>
       )}
     </div>
