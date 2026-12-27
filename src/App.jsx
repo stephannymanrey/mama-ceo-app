@@ -23,6 +23,7 @@ import { useEmailSync } from "./tools/movements-sync/useEmailSync";
 import BudgetFundingCard from "./tools/home-finance/BudgetFundingCard";
 import AntExpensesCard from "./tools/home-finance/AntExpensesCard";
 import MonthMovementsCard from "./tools/home-finance/MonthMovementsCard";
+import MonthOutlookStrip from "./tools/home-finance/MonthOutlookStrip";
 import DebtsCard from "./tools/home-finance/DebtsCard";
 import VoiceMoneyModal from "./tools/home-finance/VoiceMoneyModal";
 import { monthOf, prevMonthKey, guessAntKind, guessCatKey, ANT_KIND_KEYS, ANT_KINDS, findSimilarMovement,
@@ -837,6 +838,8 @@ export default function App() {
   const [homeBudget, setHomeBudget] = useState(isNewUser ? [] : normalizeHomeBudget(stored?.homeBudget || initialHomeBudget));
   const [homeBudgetForm, setHomeBudgetForm] = useState({ type: "Gasto variable", description: "", amount: "", dueDate: getTodayInputValue(), linkedDebtId: "", catKey: "hogar" });
   const [homeIncomeGoal, setHomeIncomeGoal] = useState(stored?.homeIncomeGoal || 0);
+  // Ingresos que sé que me van a entrar (sueldo, un cliente, otro trabajo): solo un plan.
+  const [homeExpectedIncomes, setHomeExpectedIncomes] = useState(Array.isArray(stored?.homeExpectedIncomes) ? stored.homeExpectedIncomes : []);
   const [editingHomeGoal, setEditingHomeGoal] = useState(false);
   const [homeGoalInput, setHomeGoalInput] = useState("");
   const [purpose, setPurpose] = useState(createInitialPurpose(stored?.purpose || {}));
@@ -1897,6 +1900,7 @@ export default function App() {
     setHomeFocusOverride(state.homeFocusOverride || null);
     setFamilyMembers(state.familyMembers || []);
     if (state.homeIncomeGoal !== undefined) setHomeIncomeGoal(state.homeIncomeGoal);
+    setHomeExpectedIncomes(Array.isArray(state.homeExpectedIncomes) ? state.homeExpectedIncomes : []);
     if (state.calcReinvPct !== undefined) setCalcReinvPct(state.calcReinvPct);
     setBudgetCats(mergeBudgetCats(state.budgetCats));
     setAppointments(state.appointments || []);
@@ -2044,6 +2048,7 @@ export default function App() {
       reminderTime,
       reminderEnabled,
       homeIncomeGoal,
+      homeExpectedIncomes,
       budgetCats,
       calcReinvPct,
       userPlan,
@@ -2091,7 +2096,7 @@ export default function App() {
         console.error("Error guardando en localStorage:", err);
       }
     }
-  }, [ready, user, awsActive, isRestoringRemote, cloudReadyUserId, activeView, currency, movements, tasks, clients, contentItems, goals, homeTasks, taskTimeLogs, businessSettings, banks, annualBudget, homeBudget, homeDebts, homePayments, bizDebts, bizPayments, purpose, incomeSources, salesGoal, contactLog, groceryList, userPlan, premiumExpiresAt, userMode, profileSetup, brandProfile, systemTasks, maternalTasks, wellnessTasks, weekBlocks, appointments, weekMenu, homeRoutines, kidsSchedule, quickNotes, reminderTime, reminderEnabled, homeFocusOverride, familyMembers, usage, budgetCats, homeIncomeGoal, calcReinvPct]);
+  }, [ready, user, awsActive, isRestoringRemote, cloudReadyUserId, activeView, currency, movements, tasks, clients, contentItems, goals, homeTasks, taskTimeLogs, businessSettings, banks, annualBudget, homeBudget, homeDebts, homePayments, bizDebts, bizPayments, purpose, incomeSources, salesGoal, contactLog, groceryList, userPlan, premiumExpiresAt, userMode, profileSetup, brandProfile, systemTasks, maternalTasks, wellnessTasks, weekBlocks, appointments, weekMenu, homeRoutines, kidsSchedule, quickNotes, reminderTime, reminderEnabled, homeFocusOverride, familyMembers, usage, budgetCats, homeIncomeGoal, homeExpectedIncomes, calcReinvPct]);
 
   const expandAppts = (list, limitDays = 90) => {
     const t0 = new Date(); t0.setHours(0, 0, 0, 0);
@@ -7366,6 +7371,10 @@ export default function App() {
                   <div className="hf-bar"><div className="hf-bar-fill" style={{width:`${healthPct}%`,background:healthColor}}/></div>
                 </div>
               )}
+              <MonthOutlookStrip expected={homeExpectedIncomes} monthKey={thisMonthKey} money={money}
+                fixedTotal={payTotals.total} fixedPending={Math.max(0,payTotals.total-payTotals.paid)}
+                spent={totalSpentCats + untaggedSpent} realIncome={realIncome}
+                onChangeExpected={(list)=>setHomeExpectedIncomes(list.slice(-40))}/>
               <div className="hf-summary-actions">
                 <button type="button" className="hf-btn hf-btn--voice" onClick={()=>setVoiceMoneyOpen(true)}>🎙️ Dictar a Abi</button>
                 <button type="button" className="hf-btn hf-btn--green" onClick={()=>{setHomeBudgetForm(c=>({...c,type:"Ingreso",linkedDebtId:""}));setShowBudgetModal(true);}}>+ Ingreso</button>

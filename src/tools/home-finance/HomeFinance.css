@@ -308,3 +308,29 @@
 .pf-pay-totals span { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); }
 .pf-pay-totals strong { font-size: 15px; font-weight: 800; color: var(--ink); }
 @media (max-width: 480px) { .pf-pay-totals strong { font-size: 13px; } .pf-pay-totals > div { padding: 8px; } }
+
+/* Mi mes: ingresos esperados, fijos y gasto total (fila pequeña) */
+.hf-outlook { margin-top: 12px; }
+.hf-outlook-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.hf-outlook-cell { display: flex; flex-direction: column; gap: 1px; padding: 9px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); min-width: 0; }
+.hf-outlook-cell--btn { font: inherit; text-align: left; cursor: pointer; color: inherit; border-style: dashed; }
+.hf-outlook-cell--btn:hover { border-color: #1D9E75; }
+.hf-outlook-cell--btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hf-outlook-lbl { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); }
+.hf-outlook-cell strong { font-size: 15px; font-weight: 800; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hf-outlook-cell strong.hf-text-good { color: #1D9E75; }
+.hf-outlook-sub { font-size: 11px; color: var(--muted); }
+.hf-outlook-note { margin: 8px 0 0; font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.hf-outlook-edit { margin-top: 10px; padding: 12px; border-radius: 10px; background: rgba(29, 158, 117, 0.05); border: 1px solid rgba(29, 158, 117, 0.2); }
+.hf-outlook-list { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.hf-outlook-list li { display: flex; align-items: center; gap: 10px; font-size: 13px; padding: 6px 8px; background: #fff; border-radius: 8px; }
+.hf-outlook-list li > span { flex: 1; min-width: 0; }
+.hf-outlook-amt { width: 130px; }
+.hf-outlook-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink); }
+.hf-outlook-edit .hf-newcat { margin-bottom: 6px; background: #fff; }
+@media (max-width: 600px) {
+  .hf-outlook-row { grid-template-columns: 1fr 1fr; }
+  .hf-outlook-row > :first-child { grid-column: 1 / -1; }
+  .hf-outlook-cell strong { font-size: 14px; }
+  .hf-outlook-amt { width: 100%; flex: 1 1 120px; }
+}
