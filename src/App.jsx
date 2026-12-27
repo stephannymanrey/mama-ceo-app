@@ -25,7 +25,8 @@ import AntExpensesCard from "./tools/home-finance/AntExpensesCard";
 import MonthMovementsCard from "./tools/home-finance/MonthMovementsCard";
 import DebtsCard from "./tools/home-finance/DebtsCard";
 import VoiceMoneyModal from "./tools/home-finance/VoiceMoneyModal";
-import { monthOf, prevMonthKey, guessAntKind, guessCatKey, ANT_KIND_KEYS, ANT_KINDS, findSimilarMovement } from "./tools/home-finance/financeHelpers";
+import { monthOf, prevMonthKey, guessAntKind, guessCatKey, ANT_KIND_KEYS, ANT_KINDS, findSimilarMovement,
+  PAY_FREQS, payFreq, paymentOccurrences, isOccurrencePaid, setOccurrencePaid, paymentMonthTotals } from "./tools/home-finance/financeHelpers";
 import "./tools/home-finance/HomeFinance.css";
 import Legal from "./Legal";
 import "./App.css";
@@ -1541,16 +1542,23 @@ export default function App() {
     if (row.type === "Gasto hormiga") return { ...sum, smallLeaks: sum.smallLeaks + row.amount };
     return { ...sum, variable: sum.variable + row.amount };
   }, { income: 0, fixed: 0, variable: 0, smallLeaks: 0, debt: 0, savings: 0 });
-  const homePaymentsPaidThisMonth = homePayments
-    .filter(p => p.lastPaidMonth === _currentMonthKey)
-    .filter(p => !homeBudget.some(r => r.linkedPaymentId === p.id && homeRowMonthKey(r) === _currentMonthKey))
-    .reduce((s, p) => s + p.amount, 0);
+  // Lo pagado de los pagos fijos que NO tiene su movimiento (los marcados antes de que
+  // "Pagar" creara el movimiento). Lo que sí tiene movimiento ya se cuenta por la fila.
+  const paidWithoutRow = (p, monthKey) => {
+    const { paidCount } = paymentMonthTotals(p, monthKey);
+    const rows = homeBudget.filter(r => r.linkedPaymentId === p.id && homeRowMonthKey(r) === monthKey).length;
+    return Math.max(0, paidCount - rows) * (Number(p.amount) || 0);
+  };
+  const homePaymentsPaidThisMonth = homePayments.reduce((s, p) => s + paidWithoutRow(p, _currentMonthKey), 0);
   const homeSpent = homeBudgetTotals.fixed + homeBudgetTotals.variable + homeBudgetTotals.smallLeaks + homeBudgetTotals.debt + homePaymentsPaidThisMonth;
   const homeAvailable = homeBudgetTotals.income - homeSpent - homeBudgetTotals.savings;
   const homePaymentsThisWeek = homeBudget
     .filter((item) => !["Ingreso", "Ahorro"].includes(item.type) && isDateThisWeek(item.dueDate || item.createdAt, currentWeekRange))
     .sort((a, b) => timestampFromInputDate(a.dueDate) - timestampFromInputDate(b.dueDate));
-  const upcomingHomePayments = homePayments.filter(p => p.lastPaidMonth !== _currentMonthKey && (p.dayOfMonth - _currentDay) >= -1 && (p.dayOfMonth - _currentDay) <= 3);
+  // Cada vez que toca un pago (un quincenal aparece dos veces en el mes).
+  const upcomingHomePayments = homePayments.flatMap(p => paymentOccurrences(p, _currentMonthKey)
+    .filter(o => !isOccurrencePaid(p, _currentMonthKey, o.idx) && (o.day - _currentDay) >= -1 && (o.day - _currentDay) <= 3)
+    .map(o => ({ ...p, dayOfMonth: o.day, occIdx: o.idx })));
   const upcomingBizPayments  = bizPayments.filter(p  => p.lastPaidMonth !== _currentMonthKey && (p.dayOfMonth - _currentDay) >= -1 && (p.dayOfMonth - _currentDay) <= 3);
   const allUpcomingPayments  = [...upcomingHomePayments.map(p=>({...p,src:"Hogar"})), ...upcomingBizPayments.map(p=>({...p,src:"Negocio"}))];
   const biggestHomeLeak = [
@@ -2654,8 +2662,9 @@ export default function App() {
     }
     if (row.linkedPaymentId) {
       const m = monthOf(row);
-      const others = homeBudgetRef.current.some((r) => r.id !== row.id && r.linkedPaymentId === row.linkedPaymentId && monthOf(r) === m);
-      if (!others) setHomePayments((prev) => prev.map((x) => x.id === row.linkedPaymentId && x.lastPaidMonth === m ? { ...x, lastPaidMonth: null } : x));
+      const occ = row.linkedOcc ?? 0;
+      const others = homeBudgetRef.current.some((r) => r.id !== row.id && r.linkedPaymentId === row.linkedPaymentId && (r.linkedOcc ?? 0) === occ && monthOf(r) === m);
+      if (!others) setHomePayments((prev) => prev.map((x) => x.id === row.linkedPaymentId ? setOccurrencePaid(x, m, occ, false) : x));
     }
   };
   // target: { debtId } | { paymentId } | null (gasto normal)
@@ -2670,8 +2679,14 @@ export default function App() {
     } else if (target?.paymentId) {
       const pay = homePayments.find((x) => x.id === target.paymentId);
       if (!pay) return;
-      patch = { type: "Gasto fijo", linkedPaymentId: pay.id, linkedDebtId: null, linkedByEdit: false, catKey: pay.catKey || "hogar", antKind: null };
-      setHomePayments((prev) => prev.map((x) => x.id === pay.id ? { ...x, lastPaidMonth: monthOf(row) } : x));
+      // ¿Cuál de las veces del mes es? La que falta pagar más cercana a la fecha del gasto.
+      const m0 = monthOf(row);
+      const rowDay = Number((row.dueDate || "").slice(8, 10)) || 1;
+      const occs = paymentOccurrences(pay, m0);
+      const pool = occs.filter((o) => !isOccurrencePaid(pay, m0, o.idx));
+      const occ = (pool.length ? pool : occs).reduce((best, o) => Math.abs(o.day - rowDay) < Math.abs(best.day - rowDay) ? o : best).idx;
+      patch = { type: "Gasto fijo", linkedPaymentId: pay.id, linkedOcc: occ, linkedDebtId: null, linkedByEdit: false, catKey: pay.catKey || "hogar", antKind: null };
+      setHomePayments((prev) => prev.map((x) => x.id === pay.id ? setOccurrencePaid(x, m0, occ, true) : x));
     } else if (row.type === "Deuda" || row.linkedPaymentId) {
       patch.type = "Gasto variable";
       patch.catKey = row.catKey || "hogar";
@@ -2679,33 +2694,40 @@ export default function App() {
     const m = monthOf(row);
     setHomeBudget((prev) => prev
       // Si ese pago fijo ya tenía su movimiento creado solo, este lo reemplaza (no contar doble).
-      .filter((x) => !(target?.paymentId && x.id !== row.id && x.source === "pago-fijo" && x.linkedPaymentId === target.paymentId && monthOf(x) === m))
+      .filter((x) => !(target?.paymentId && x.id !== row.id && x.source === "pago-fijo" && x.linkedPaymentId === target.paymentId && (x.linkedOcc ?? 0) === patch.linkedOcc && monthOf(x) === m))
       .map((x) => x.id === row.id ? { ...x, ...patch } : x));
   };
   // Marcar un pago fijo como pagado crea su movimiento (antes había que anotarlo aparte).
-  // Si ya hay un movimiento conectado (p. ej. llegó del correo), no se duplica.
-  const togglePaidPayment = (p, monthKey) => {
-    const linked = homeBudget.filter((r) => r.linkedPaymentId === p.id && monthOf(r) === monthKey);
-    if (p.lastPaidMonth === monthKey) {
-      setHomePayments((prev) => prev.map((x) => x.id === p.id ? { ...x, lastPaidMonth: null } : x));
+  // occ = cuál de las veces del mes (un quincenal tiene dos). Si ya hay un movimiento
+  // conectado a esa vez (p. ej. llegó del correo), no se duplica.
+  const togglePaidPayment = (p, monthKey, occ = 0) => {
+    if (!p) return;
+    const sameOcc = (r) => r.linkedPaymentId === p.id && (r.linkedOcc ?? 0) === occ && monthOf(r) === monthKey;
+    if (isOccurrencePaid(p, monthKey, occ)) {
+      setHomePayments((prev) => prev.map((x) => x.id === p.id ? setOccurrencePaid(x, monthKey, occ, false) : x));
       // El que se creó solo se borra; uno del correo se queda como gasto normal.
       setHomeBudget((prev) => prev
-        .filter((r) => !(r.linkedPaymentId === p.id && monthOf(r) === monthKey && r.source === "pago-fijo"))
-        .map((r) => r.linkedPaymentId === p.id && monthOf(r) === monthKey ? { ...r, linkedPaymentId: null, type: "Gasto variable" } : r));
+        .filter((r) => !(sameOcc(r) && r.source === "pago-fijo"))
+        .map((r) => sameOcc(r) ? { ...r, linkedPaymentId: null, linkedOcc: null, type: "Gasto variable" } : r));
       return;
     }
-    setHomePayments((prev) => prev.map((x) => x.id === p.id ? { ...x, lastPaidMonth: monthKey } : x));
-    if (linked.length) return;
+    setHomePayments((prev) => prev.map((x) => x.id === p.id ? setOccurrencePaid(x, monthKey, occ, true) : x));
+    if (homeBudget.some(sameOcc)) return;
     const today = getTodayInputValue();
-    const dueDate = today.slice(0, 7) === monthKey ? today : `${monthKey}-${String(Math.min(28, Number(p.dayOfMonth) || 1)).padStart(2, "0")}`;
+    const occDay = paymentOccurrences(p, monthKey).find((o) => o.idx === occ)?.day || 1;
+    const dueDate = today.slice(0, 7) === monthKey ? today : `${monthKey}-${String(occDay).padStart(2, "0")}`;
     setHomeBudget((prev) => [{
       id: Date.now(), type: "Gasto fijo", description: p.name, amount: Number(p.amount) || 0, dueDate,
-      createdAt: timestampFromInputDate(dueDate), linkedDebtId: null, linkedPaymentId: p.id,
+      createdAt: timestampFromInputDate(dueDate), linkedDebtId: null, linkedPaymentId: p.id, linkedOcc: occ,
       catKey: p.catKey || "hogar", antKind: null, source: "pago-fijo",
     }, ...prev]);
   };
-  // Un pago fijo marcado pagado sin movimiento conectado (los de antes) se sigue sumando aparte.
-  const paymentHasRow = (p, monthKey) => homeBudget.some((r) => r.linkedPaymentId === p.id && monthOf(r) === monthKey);
+  const openEditPayment = (p) => {
+    if (!p) return;
+    setPaymentForm({ name: p.name || "", amount: String(p.amount || ""), dayOfMonth: String(p.dayOfMonth || ""), catKey: p.catKey || "hogar",
+      frequency: payFreq(p), day2: p.day2 ? String(p.day2) : "" });
+    setPaymentModal({ type: "home", item: p });
+  };
 
   const deleteHomeBudgetItem = (item) => {
     if (!window.confirm(`¿Eliminar "${item.description}" (${money.format(item.amount)})?`)) return;
@@ -4661,9 +4683,22 @@ export default function App() {
           if (!paymentForm.name.trim() || !amount || !day || day < 1 || day > 31) return;
           // catKey solo tiene efecto real en pagos del hogar (alimenta spentByCat de Mis
           // Finanzas) — el negocio no tiene presupuesto por categoría, así que no se guarda.
-          const entry = { id: Date.now(), name: paymentForm.name.trim(), amount, dayOfMonth: day, lastPaidMonth: null, ...(isHome ? { catKey: paymentForm.catKey || "hogar" } : {}) };
-          if (isHome) setHomePayments(prev => [entry, ...prev]);
-          else        setBizPayments(prev  => [entry, ...prev]);
+          // La frecuencia (quincenal/semanal) también es solo del hogar.
+          const freq = isHome && PAY_FREQS.some(f => f.key === paymentForm.frequency) ? paymentForm.frequency : "mensual";
+          const day2 = freq === "quincenal" && Number(paymentForm.day2) >= 1 && Number(paymentForm.day2) <= 31 ? Number(paymentForm.day2) : null;
+          const fields = { name: paymentForm.name.trim(), amount, dayOfMonth: day,
+            ...(isHome ? { catKey: paymentForm.catKey || "hogar", frequency: freq, day2 } : {}) };
+          const editing = paymentModal.item;
+          if (editing) {
+            // Si cambia la frecuencia, lo pagado de este mes se vuelve a marcar desde cero.
+            const freqChanged = isHome && payFreq(editing) !== freq;
+            const upd = (x) => x.id === editing.id ? { ...x, ...fields, ...(freqChanged ? { paidOcc: {}, lastPaidMonth: null } : {}) } : x;
+            if (isHome) setHomePayments(prev => prev.map(upd)); else setBizPayments(prev => prev.map(upd));
+          } else {
+            const entry = { id: Date.now(), ...fields, lastPaidMonth: null };
+            if (isHome) setHomePayments(prev => [entry, ...prev]);
+            else        setBizPayments(prev  => [entry, ...prev]);
+          }
           setModalSaving("payment");
           setTimeout(() => { setPaymentModal(null); setModalSaving(null); }, 500);
         };
@@ -4672,7 +4707,7 @@ export default function App() {
             <div style={{display:"flex",minHeight:"100%",alignItems:"center",justifyContent:"center",padding:"20px 16px"}} onClick={e=>e.target===e.currentTarget&&setPaymentModal(null)}>
               <div className="modal-card-anim" style={{background:"#fff",borderRadius:"20px",width:"min(480px,100%)",boxShadow:"0 20px 60px rgba(0,0,0,0.25)"}}>
                 <div style={{background:"linear-gradient(135deg,#EFA576,#BF573C)",padding:"20px 22px 18px",color:"#fff",borderRadius:"20px 20px 0 0",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-                  <p style={{margin:0,fontSize:"18px",fontWeight:800}}>Nuevo pago del mes</p>
+                  <p style={{margin:0,fontSize:"18px",fontWeight:800}}>{paymentModal.item?"Editar pago fijo":"Nuevo pago del mes"}</p>
                   <button type="button" onClick={()=>setPaymentModal(null)} style={{border:"none",background:"rgba(255,255,255,0.2)",borderRadius:"10px",width:"32px",height:"32px",cursor:"pointer",color:"#fff",fontSize:"16px",display:"flex",alignItems:"center",justifyContent:"center"}} aria-label="Cerrar">✕</button>
                 </div>
                 <form onSubmit={savePmt} style={{padding:"22px",display:"flex",flexDirection:"column",gap:"12px"}}>
@@ -4686,21 +4721,45 @@ export default function App() {
                       <label style={{display:"block",fontSize:"11px",fontWeight:700,color:"var(--muted)",textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:"7px"}}>Categoría presupuesto</label>
                       <select value={paymentForm.catKey} onChange={e=>setPaymentForm(c=>({...c,catKey:e.target.value}))}
                         style={{width:"100%",padding:"11px 14px",border:"1px solid var(--line)",borderRadius:"10px",font:"inherit",fontSize:"14px",background:"#faf7f5",outline:"none",boxSizing:"border-box"}}>
-                        {BUDGET_CATS_DEFAULT.map(c=><option key={c.key} value={c.key}>{c.emoji} {c.label}</option>)}
+                        {budgetCats.map(c=><option key={c.key} value={c.key}>{c.emoji} {c.label}</option>)}
                       </select>
+                    </div>
+                  )}
+                  {isHome && (
+                    <div>
+                      <label style={{display:"block",fontSize:"11px",fontWeight:700,color:"var(--muted)",textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:"7px"}}>¿Cada cuánto se paga?</label>
+                      <div className="hf-seg hf-seg--wrap" role="group" aria-label="Frecuencia del pago">
+                        {PAY_FREQS.map(f=>(
+                          <button key={f.key} type="button" aria-pressed={(paymentForm.frequency||"mensual")===f.key}
+                            className={(paymentForm.frequency||"mensual")===f.key?"hf-seg-on":""}
+                            onClick={()=>setPaymentForm(c=>({...c,frequency:f.key}))}>{f.label}</button>
+                        ))}
+                      </div>
                     </div>
                   )}
                   <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px"}}>
                     <div>
-                      <label style={{display:"block",fontSize:"11px",fontWeight:700,color:"var(--muted)",textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:"7px"}}>Monto mensual</label>
+                      <label style={{display:"block",fontSize:"11px",fontWeight:700,color:"var(--muted)",textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:"7px"}}>{isHome&&(paymentForm.frequency||"mensual")!=="mensual"?"Monto de cada pago":"Monto mensual"}</label>
                       <MoneyAmountInput placeholder="$ 0" value={paymentForm.amount} onChange={v=>setPaymentForm(c=>({...c,amount:v}))}/>
                     </div>
                     <div>
-                      <label style={{display:"block",fontSize:"11px",fontWeight:700,color:"var(--muted)",textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:"7px"}}>Día del mes</label>
+                      <label style={{display:"block",fontSize:"11px",fontWeight:700,color:"var(--muted)",textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:"7px"}}>{isHome&&paymentForm.frequency==="semanal"?"Primer día del mes":isHome&&paymentForm.frequency==="quincenal"?"Primer pago (día)":"Día del mes"}</label>
                       <input type="number" min="1" max="31" placeholder="Ej: 15" value={paymentForm.dayOfMonth} onChange={e=>setPaymentForm(c=>({...c,dayOfMonth:e.target.value}))}
                         style={{width:"100%",padding:"11px 14px",border:"1px solid var(--line)",borderRadius:"10px",font:"inherit",fontSize:"14px",background:"#faf7f5",outline:"none",boxSizing:"border-box"}}/>
                     </div>
                   </div>
+                  {isHome && paymentForm.frequency==="quincenal" && (
+                    <div>
+                      <label style={{display:"block",fontSize:"11px",fontWeight:700,color:"var(--muted)",textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:"7px"}}>Segundo pago (día)</label>
+                      <input type="number" min="1" max="31" placeholder={paymentForm.dayOfMonth?`Ej: ${Number(paymentForm.dayOfMonth)<=15?Math.min(30,Number(paymentForm.dayOfMonth)+15):Number(paymentForm.dayOfMonth)-15}`:"Ej: 30"}
+                        value={paymentForm.day2||""} onChange={e=>setPaymentForm(c=>({...c,day2:e.target.value}))}
+                        style={{width:"100%",padding:"11px 14px",border:"1px solid var(--line)",borderRadius:"10px",font:"inherit",fontSize:"14px",background:"#faf7f5",outline:"none",boxSizing:"border-box"}}/>
+                      <p style={{margin:"6px 0 0",fontSize:"12px",color:"var(--muted)"}}>Si lo dejas vacío, es 15 días después del primero. En el mes suma {Number(paymentForm.amount)>0?money.format(Number(paymentForm.amount)*2):"el doble"}.</p>
+                    </div>
+                  )}
+                  {isHome && paymentForm.frequency==="semanal" && Number(paymentForm.amount)>0 && Number(paymentForm.dayOfMonth)>0 && (
+                    <p style={{margin:0,fontSize:"12px",color:"var(--muted)"}}>Este mes toca {paymentOccurrences({dayOfMonth:paymentForm.dayOfMonth,frequency:"semanal"},_currentMonthKey).length} veces: {money.format(Number(paymentForm.amount)*paymentOccurrences({dayOfMonth:paymentForm.dayOfMonth,frequency:"semanal"},_currentMonthKey).length)}.</p>
+                  )}
                   <button type="submit" className={modalSaving==="payment"?"btn-success":""} style={{padding:"14px",background:"#EFA576",color:"#fff",border:"none",borderRadius:"12px",cursor:"pointer",fontFamily:"inherit",fontSize:"15px",fontWeight:700,marginTop:"2px"}}>{modalSaving==="payment"?"✓ Guardado":"Guardar pago"}</button>
                 </form>
               </div>
@@ -7198,9 +7257,10 @@ export default function App() {
           });
           // Incluir pagos fijos marcados como pagados este mes
           homePayments.forEach(p => {
-            if (p.lastPaidMonth === thisMonthKey && !paymentHasRow(p, thisMonthKey)) {
+            const extra = paidWithoutRow(p, thisMonthKey);
+            if (extra > 0) {
               const k = p.catKey || "hogar";
-              spentByCat[k] = (spentByCat[k]||0) + p.amount;
+              spentByCat[k] = (spentByCat[k]||0) + extra;
             }
           });
           const totalBudgeted = budgetCats.reduce((s,c)=>s+c.budget,0);
@@ -7223,8 +7283,14 @@ export default function App() {
           const prevMonthAntTotal = homeBudget.filter(i => i.type === "Gasto hormiga" && monthOf(i) === lastMonthKey).reduce((s,i)=>s+i.amount,0);
           const healthPct = totalBudgeted>0?Math.min(100,Math.round((totalSpentCats/totalBudgeted)*100)):0;
           const healthColor = healthPct>=100?"#DC2626":healthPct>=80?"#D97706":"#1D9E75";
-          const payRows = homePayments.map(p=>({...p,isPaid:p.lastPaidMonth===thisMonthKey,daysLeft:p.dayOfMonth-_currentDay}))
-            .sort((a,b)=>a.isPaid!==b.isPaid?(a.isPaid?1:-1):a.daysLeft-b.daysLeft);
+          // Una fila por cada vez que toca el pago en el mes (quincenal = 2, semanal = 4-5).
+          const payRows = homePayments.flatMap(p=>{
+            const occ=paymentOccurrences(p,thisMonthKey);
+            const freq=payFreq(p);
+            return occ.map(o=>({...p,occIdx:o.idx,dayOfMonth:o.day,isPaid:isOccurrencePaid(p,thisMonthKey,o.idx),daysLeft:o.day-_currentDay,
+              occLabel:freq==="quincenal"?`${o.idx+1}ª quincena`:freq==="semanal"?`semana ${o.idx+1}`:"",rowKey:`${p.id}-${o.idx}`}));
+          }).sort((a,b)=>a.isPaid!==b.isPaid?(a.isPaid?1:-1):a.daysLeft-b.daysLeft);
+          const payTotals = homePayments.reduce((acc,p)=>{const t=paymentMonthTotals(p,thisMonthKey);return {total:acc.total+t.total,paid:acc.paid+t.paid};},{total:0,paid:0});
           const overdueRows=payRows.filter(p=>!p.isPaid&&p.daysLeft<0);
           const todayRows=payRows.filter(p=>!p.isPaid&&p.daysLeft===0);
           const weekRows=payRows.filter(p=>!p.isPaid&&p.daysLeft>0&&p.daysLeft<=7);
@@ -7240,18 +7306,21 @@ export default function App() {
           const PayRow=({p,urgency})=>(
             <div className={`pf-pay-row${urgency==="urgent"?" pf-pay-row--urgent":urgency==="paid"?" pf-pay-row--paid":""}`}>
               <div className="pf-pay-info">
-                <span className="pf-pay-name" style={urgency==="paid"?{opacity:0.55}:{}}>{p.name}</span>
+                <button type="button" className="pf-pay-name pf-pay-edit" style={urgency==="paid"?{opacity:0.55}:{}}
+                  onClick={()=>openEditPayment(homePayments.find(x=>x.id===p.id))} aria-label={`Editar ${p.name}`}>
+                  {p.name}{p.occLabel&&<span className="pf-pay-occ"> · {p.occLabel}</span>}
+                </button>
                 <span className="pf-pay-status" style={{color:urgency==="urgent"?"#DC2626":urgency==="soon"?"#D97706":urgency==="paid"?"var(--green)":"var(--muted)"}}>
-                  {p.isPaid?(homeBudget.some(r=>r.linkedPaymentId===p.id&&r.source==="correo"&&monthOf(r)===thisMonthKey)?"Pagado ✓ · 📧 del correo":"Pagado ✓"):p.daysLeft<0?`Vencido · día ${p.dayOfMonth}`:p.daysLeft===0?"¡Hoy!":p.daysLeft<=7?`En ${p.daysLeft} día${p.daysLeft>1?"s":""}`:`Día ${p.dayOfMonth}`}
+                  {p.isPaid?(homeBudget.some(r=>r.linkedPaymentId===p.id&&(r.linkedOcc??0)===p.occIdx&&r.source==="correo"&&monthOf(r)===thisMonthKey)?"Pagado ✓ · 📧 del correo":"Pagado ✓"):p.daysLeft<0?`Vencido · día ${p.dayOfMonth}`:p.daysLeft===0?"¡Hoy!":p.daysLeft<=7?`En ${p.daysLeft} día${p.daysLeft>1?"s":""}`:`Día ${p.dayOfMonth}`}
                 </span>
               </div>
               <div className="pf-pay-right">
                 <span className="pf-pay-amt" style={urgency==="paid"?{opacity:0.55}:{}}>{money.format(p.amount)}</span>
                 <button type="button" className={`pf-pay-check${p.isPaid?" pf-pay-check--paid":""}`}
-                  onClick={()=>togglePaidPayment(p, thisMonthKey)}>
+                  onClick={()=>togglePaidPayment(homePayments.find(x=>x.id===p.id), thisMonthKey, p.occIdx)}>
                   {p.isPaid?"✓":"Pagar"}
                 </button>
-                <button type="button" className="fin-del-btn" onClick={()=>setHomePayments(prev=>prev.filter(x=>x.id!==p.id))} aria-label="Cerrar">×</button>
+                <button type="button" className="fin-del-btn" onClick={()=>{if(window.confirm(`¿Eliminar el pago fijo "${p.name}"?`)) setHomePayments(prev=>prev.filter(x=>x.id!==p.id));}} aria-label={`Eliminar ${p.name}`}>×</button>
               </div>
             </div>
           );
@@ -7430,19 +7499,26 @@ export default function App() {
               <header className="hf-card-head">
                 <div>
                   <h3 id="hf-pay-title" className="hf-card-title">Pagos fijos del mes</h3>
-                  <p className="hf-card-sub">{homePayments.length>0?`${paidRows.length} de ${homePayments.length} pagados`:"Arriendo, servicios, colegio…"}</p>
+                  <p className="hf-card-sub">{homePayments.length>0?`${paidRows.length} de ${payRows.length} pagados · toca un nombre para editarlo`:"Arriendo, servicios, colegio…"}</p>
                 </div>
-                <button type="button" className="hf-btn hf-btn--outline" onClick={()=>{setPaymentForm({name:"",amount:"",dayOfMonth:"",catKey:"hogar"});setPaymentModal({type:"home"});}}>+ Pago fijo</button>
+                <button type="button" className="hf-btn hf-btn--outline" onClick={()=>{setPaymentForm({name:"",amount:"",dayOfMonth:"",catKey:"hogar",frequency:"mensual",day2:""});setPaymentModal({type:"home"});}}>+ Pago fijo</button>
               </header>
+              {homePayments.length>0&&(
+                <div className="pf-pay-totals">
+                  <div><span>Total del mes</span><strong>{money.format(payTotals.total)}</strong></div>
+                  <div><span>Pagado</span><strong className="hf-text-good">{money.format(payTotals.paid)}</strong></div>
+                  <div><span>Falta</span><strong className={payTotals.total-payTotals.paid>0?"hf-text-bad":""}>{money.format(Math.max(0,payTotals.total-payTotals.paid))}</strong></div>
+                </div>
+              )}
               {homePayments.length===0?(
                 <p className="hf-empty">Agrega tus pagos de cada mes y te aviso cuáles vencen pronto.</p>
               ):(
                 <>
-                  {overdueRows.length>0&&(<div className="pf-pay-group"><p className="pf-pay-group-lbl pf-pay-group-lbl--urgent">Vencido</p>{overdueRows.map(p=><PayRow key={p.id} p={p} urgency="urgent"/>)}</div>)}
-                  {todayRows.length>0&&(<div className="pf-pay-group"><p className="pf-pay-group-lbl pf-pay-group-lbl--today">Hoy</p>{todayRows.map(p=><PayRow key={p.id} p={p} urgency="urgent"/>)}</div>)}
-                  {weekRows.length>0&&(<div className="pf-pay-group"><p className="pf-pay-group-lbl">Esta semana</p>{weekRows.map(p=><PayRow key={p.id} p={p} urgency="soon"/>)}</div>)}
-                  {laterRows.length>0&&(<div className="pf-pay-group"><p className="pf-pay-group-lbl">Próximamente</p>{laterRows.map(p=><PayRow key={p.id} p={p} urgency="later"/>)}</div>)}
-                  {paidRows.length>0&&(<div className="pf-pay-group"><p className="pf-pay-group-lbl pf-pay-group-lbl--paid">Pagado este mes ✓</p>{paidRows.map(p=><PayRow key={p.id} p={p} urgency="paid"/>)}</div>)}
+                  {overdueRows.length>0&&(<div className="pf-pay-group"><p className="pf-pay-group-lbl pf-pay-group-lbl--urgent">Vencido</p>{overdueRows.map(p=><PayRow key={p.rowKey} p={p} urgency="urgent"/>)}</div>)}
+                  {todayRows.length>0&&(<div className="pf-pay-group"><p className="pf-pay-group-lbl pf-pay-group-lbl--today">Hoy</p>{todayRows.map(p=><PayRow key={p.rowKey} p={p} urgency="urgent"/>)}</div>)}
+                  {weekRows.length>0&&(<div className="pf-pay-group"><p className="pf-pay-group-lbl">Esta semana</p>{weekRows.map(p=><PayRow key={p.rowKey} p={p} urgency="soon"/>)}</div>)}
+                  {laterRows.length>0&&(<div className="pf-pay-group"><p className="pf-pay-group-lbl">Próximamente</p>{laterRows.map(p=><PayRow key={p.rowKey} p={p} urgency="later"/>)}</div>)}
+                  {paidRows.length>0&&(<div className="pf-pay-group"><p className="pf-pay-group-lbl pf-pay-group-lbl--paid">Pagado este mes ✓</p>{paidRows.map(p=><PayRow key={p.rowKey} p={p} urgency="paid"/>)}</div>)}
                 </>
               )}
             </section>

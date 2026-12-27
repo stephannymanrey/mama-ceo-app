@@ -297,3 +297,14 @@
 /* Gastos hormiga editables */
 .hf-ant-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 0; }
 .hf-ant-row:disabled { cursor: default; }
+
+/* Pagos fijos: nombre editable, quincena/semana y total del mes */
+.pf-pay-edit { border: none; background: none; padding: 0; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.pf-pay-edit:hover { text-decoration: underline; text-decoration-color: var(--line); }
+.pf-pay-edit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.pf-pay-occ { font-size: 12px; font-weight: 600; color: var(--muted); }
+.pf-pay-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
+.pf-pay-totals > div { display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+.pf-pay-totals span { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); }
+.pf-pay-totals strong { font-size: 15px; font-weight: 800; color: var(--ink); }
+@media (max-width: 480px) { .pf-pay-totals strong { font-size: 13px; } .pf-pay-totals > div { padding: 8px; } }

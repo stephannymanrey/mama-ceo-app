@@ -231,3 +231,60 @@ export function gmailFilterXml(forwardTo) {
 </feed>
 `;
 }
+
+// ─── Pagos fijos con frecuencia (mensual, quincenal, semanal) ──────────────
+// Un pago guarda el monto de CADA vez que se paga. En el mes puede tocar 1, 2 o
+// 4-5 veces. Lo pagado de cada vez va en paidOcc { "2026-12": [0, 1] }; los pagos
+// mensuales siguen usando lastPaidMonth (así funcionan los que ya existían).
+// lastPaidMonth = mes en que quedó TODO pagado (lo usan otras partes de la app).
+export const PAY_FREQS = [
+  { key: "mensual", label: "Cada mes" },
+  { key: "quincenal", label: "Cada 15 días (2 veces al mes)" },
+  { key: "semanal", label: "Cada semana" },
+];
+const lastDayOf = (monthKey) => { const [y, m] = monthKey.split("-").map(Number); return new Date(y, m, 0).getDate(); };
+const clampDay = (d, last) => Math.min(last, Math.max(1, Math.round(Number(d) || 1)));
+export const payFreq = (p) => (PAY_FREQS.some((f) => f.key === p?.frequency) ? p.frequency : "mensual");
+
+/** Días del mes en que toca ese pago: [{ idx, day }]. */
+export function paymentOccurrences(p, monthKey) {
+  const last = lastDayOf(monthKey);
+  const d1 = clampDay(p.dayOfMonth, last);
+  const freq = payFreq(p);
+  if (freq === "quincenal") {
+    const d2 = p.day2 ? clampDay(p.day2, last) : (d1 <= 15 ? Math.min(last, d1 + 15) : d1 - 15);
+    return [...new Set([d1, d2])].sort((a, b) => a - b).map((day, idx) => ({ idx, day }));
+  }
+  if (freq === "semanal") {
+    const out = [];
+    for (let day = ((d1 - 1) % 7) + 1; day <= last; day += 7) out.push({ idx: out.length, day });
+    return out;
+  }
+  return [{ idx: 0, day: d1 }];
+}
+
+export function isOccurrencePaid(p, monthKey, idx) {
+  if (payFreq(p) === "mensual") return p.lastPaidMonth === monthKey;
+  return (p.paidOcc?.[monthKey] || []).includes(idx);
+}
+
+/** Devuelve el pago con esa vez marcada (o desmarcada) como pagada. */
+export function setOccurrencePaid(p, monthKey, idx, paid) {
+  if (payFreq(p) === "mensual") return { ...p, lastPaidMonth: paid ? monthKey : (p.lastPaidMonth === monthKey ? null : p.lastPaidMonth) };
+  const prev = p.paidOcc?.[monthKey] || [];
+  const list = paid ? [...new Set([...prev, idx])].sort((a, b) => a - b) : prev.filter((i) => i !== idx);
+  // Solo se guardan los últimos meses para que no crezca para siempre.
+  const keep = Object.keys(p.paidOcc || {}).sort().slice(-5).filter((k) => k !== monthKey);
+  const paidOcc = Object.fromEntries(keep.map((k) => [k, p.paidOcc[k]]));
+  paidOcc[monthKey] = list;
+  const all = paymentOccurrences(p, monthKey).every((o) => list.includes(o.idx));
+  return { ...p, paidOcc, lastPaidMonth: all ? monthKey : (p.lastPaidMonth === monthKey ? null : p.lastPaidMonth) };
+}
+
+/** Cuánto suma el pago en el mes y cuánto ya se pagó. */
+export function paymentMonthTotals(p, monthKey) {
+  const occ = paymentOccurrences(p, monthKey);
+  const amount = Number(p.amount) || 0;
+  const paidCount = occ.filter((o) => isOccurrencePaid(p, monthKey, o.idx)).length;
+  return { times: occ.length, total: amount * occ.length, paid: amount * paidCount, paidCount };
+}
