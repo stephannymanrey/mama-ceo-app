@@ -19,12 +19,18 @@ import "./PendingMovementsPanel.css";
 const DEST_LABEL = { home: "Personal → Hogar", business: "Negocio → Finanzas del negocio", both: "Los dos (lo eliges tú)" };
 const DASHBOARD_MAX = 3;
 
-export default function PendingMovementsPanel({ sync, money, currency, budgetCats = [], onConfirmToHome, onConfirmToBusiness, variant = "full", onSeeAll }) {
+export default function PendingMovementsPanel({ sync, money, currency, budgetCats = [], onConfirmToHome, onConfirmToBusiness, variant = "full", onSeeAll, debts = [], payments = [] }) {
   const [wizardOpen, setWizardOpen] = useState(false);
   const [resolving, setResolving] = useState(null);
   const [error, setError] = useState("");
   const [showBanks, setShowBanks] = useState(false);
   const [catOverride, setCatOverride] = useState({}); // item_id → categoría que ella eligió
+  const [linkSel, setLinkSel] = useState({}); // item_id → "d:<deuda>" | "p:<pago fijo>"
+  const targetOf = (id) => {
+    const [k, v] = String(linkSel[id] || "").split(":");
+    const num = Number(v) || v;
+    return k === "d" ? { debtId: num } : k === "p" ? { paymentId: num } : null;
+  };
 
   if (!sync?.active || !sync.loaded) return null;
   const { pending, trusted, gmailConfirm, connected } = sync;
@@ -41,7 +47,7 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
     setResolving(item.item_id);
     setError("");
     // onConfirmTo* devuelve false si el plan bloqueó la creación: se queda en la bandeja.
-    const created = destination === "home" ? onConfirmToHome?.(item) !== false : onConfirmToBusiness?.(item) !== false;
+    const created = destination === "home" ? onConfirmToHome?.(item, targetOf(item.item_id)) !== false : onConfirmToBusiness?.(item) !== false;
     if (created) {
       const res = await sync.resolve(item, true);
       if (res.error) setError(res.error);
@@ -90,7 +96,28 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
         <span className="pms-item-desc">{item.description}</span>
         {item.date && <span className="pms-item-date">{item.date.slice(8, 10)}/{item.date.slice(5, 7)}</span>}
       </div>
-      {item.type !== "income" && budgetCats.length > 0 ? (
+      {item.type !== "income" && (debts.length > 0 || payments.length > 0) && (
+        <label className="pms-cat">
+          <span className="pms-cat-lbl">¿Es el pago de…?</span>
+          <select className="pms-dest-select" value={linkSel[item.item_id] || ""}
+            onChange={(e) => setLinkSel((o) => ({ ...o, [item.item_id]: e.target.value }))}>
+            <option value="">No, es un gasto normal</option>
+            {debts.length > 0 && (
+              <optgroup label="El abono de una deuda">
+                {debts.map((d) => <option key={d.id} value={`d:${d.id}`}>📋 {d.name}</option>)}
+              </optgroup>
+            )}
+            {payments.length > 0 && (
+              <optgroup label="Un pago fijo del mes">
+                {payments.map((x) => <option key={x.id} value={`p:${x.id}`}>🏠 {x.name}</option>)}
+              </optgroup>
+            )}
+          </select>
+        </label>
+      )}
+      {item.type !== "income" && linkSel[item.item_id] ? (
+        <p className="pms-item-class">{linkSel[item.item_id].startsWith("d:") ? "Al agregarlo a Hogar se suma a lo que llevas pagado de esa deuda." : "Al agregarlo a Hogar, ese pago fijo queda pagado."}</p>
+      ) : item.type !== "income" && budgetCats.length > 0 ? (
         <label className="pms-cat">
           <span className="pms-cat-lbl">Categoría</span>
           <select className="pms-dest-select" value={catOverride[item.item_id] || (budgetCats.some((c) => c.key === item.category) ? item.category : "")}

@@ -2499,9 +2499,13 @@ export default function App() {
       source: "correo", emailRef: item.item_id || null, ...emailOrigin(item),
     };
   };
-  const confirmPendingToHome = (item) => {
+  // target (opcional): { debtId } si es el abono de una deuda, { paymentId } si es un pago fijo.
+  const confirmPendingToHome = (item, target = null) => {
     if (item.item_id && homeBudgetRef.current.some(r => r.emailRef === item.item_id)) return true; // ya estaba
-    setHomeBudget((current) => [homeRowFromEmail(item, Date.now()), ...current]);
+    const row = homeRowFromEmail(item, Date.now());
+    setHomeBudget((current) => [row, ...current]);
+    // Las actualizaciones se aplican en orden: la conexión encuentra la fila recién agregada.
+    if (target) linkHomeRow(row, target);
     return true;
   };
   // Movimientos dictados a Abi, ya revisados por la usuaria en VoiceMoneyModal.
@@ -4873,6 +4877,7 @@ export default function App() {
           {/* ── Por revisar del correo: se decide desde el inicio (Hogar o Negocio) ── */}
           <PendingMovementsPanel variant="dashboard" sync={emailSync} money={money} currency={currency} budgetCats={budgetCats}
             onConfirmToHome={confirmPendingToHome} onConfirmToBusiness={confirmPendingToBusiness}
+              debts={homeDebts.filter(d => (Number(d.paid) || 0) < (Number(d.total) || 0))} payments={homePayments}
             onSeeAll={() => { setActiveView("home"); setHomeTab(3); }}/>
 
           {/* ── Carga del día ── */}
@@ -7228,7 +7233,8 @@ export default function App() {
             {/* Correo conectado: solo aparece cuando su backend (SES + Lambda) está
                 desplegado — ver lambda/MOVEMENTS-SYNC-DEPLOY.md. */}
             <PendingMovementsPanel sync={emailSync} money={money} currency={currency} budgetCats={budgetCats}
-              onConfirmToHome={confirmPendingToHome} onConfirmToBusiness={confirmPendingToBusiness}/>
+              onConfirmToHome={confirmPendingToHome} onConfirmToBusiness={confirmPendingToBusiness}
+              debts={homeDebts.filter(d => (Number(d.paid) || 0) < (Number(d.total) || 0))} payments={homePayments}/>
 
             {/* ── RESUMEN ── */}
             <section className="card hf-card" aria-labelledby="hf-month-title">
