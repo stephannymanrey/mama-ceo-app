@@ -1,4 +1,7 @@
 import { useState } from "react";
+import NextMonthPlan from "./NextMonthPlan";
+
+const MONTHS_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
 const nextMonthOf = (monthKey) => {
   const [y, m] = monthKey.split("-").map(Number);
@@ -17,7 +20,9 @@ const WHEN = [
  * expected: [{ id, name, amount, month }] — month null = cada mes; "2026-12" = solo ese mes.
  * Los ingresos esperados son un plan: no cuentan como dinero recibido.
  */
-export default function MonthOutlookStrip({ expected = [], monthKey, money, fixedTotal = 0, fixedPending = 0, spent = 0, realIncome = 0, onChangeExpected }) {
+export default function MonthOutlookStrip({ expected = [], monthKey, money, fixedTotal = 0, fixedPending = 0, spent = 0, realIncome = 0, onChangeExpected,
+  nextFixed = 0, debts = [], dayToDay = 0 }) {
+  const [view, setView] = useState("this");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", amount: "", when: "this" });
   const nextKey = nextMonthOf(monthKey);
@@ -29,6 +34,8 @@ export default function MonthOutlookStrip({ expected = [], monthKey, money, fixe
   const projected = spent + fixedPending;
   const base = expectedTotal > 0 ? expectedTotal : realIncome;
   const left = base - projected;
+  const nextLabel = MONTHS_ES[Number(nextKey.slice(5, 7)) - 1];
+  const nextExpected = expected.filter((e) => !e.month || e.month === nextKey).reduce((s, e) => s + (Number(e.amount) || 0), 0);
 
   const add = (e) => {
     e.preventDefault();
@@ -42,6 +49,23 @@ export default function MonthOutlookStrip({ expected = [], monthKey, money, fixe
 
   return (
     <div className="hf-outlook">
+      <div className="hf-seg hf-outlook-tabs" role="tablist" aria-label="Ver este mes o el próximo">
+        <button type="button" role="tab" aria-selected={view === "this"} className={view === "this" ? "hf-seg-on" : ""} onClick={() => setView("this")}>Este mes</button>
+        <button type="button" role="tab" aria-selected={view === "next"} className={view === "next" ? "hf-seg-on" : ""} onClick={() => setView("next")}>
+          Plan de {nextLabel}
+        </button>
+      </div>
+
+      {view === "next" ? (
+        <>
+          <NextMonthPlan monthLabel={nextLabel} expected={nextExpected} fixed={nextFixed} debts={debts} dayToDay={dayToDay}
+            carry={base > 0 || projected > 0 ? left : null} money={money} />
+          <button type="button" className="hf-link hf-plan-edit" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+            {open ? "Cerrar" : "✎ Editar ingresos esperados"}
+          </button>
+        </>
+      ) : (
+      <>
       <div className="hf-outlook-row">
         <button type="button" className="hf-outlook-cell hf-outlook-cell--btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           <span className="hf-outlook-lbl">Ingresos esperados ✎</span>
@@ -65,6 +89,9 @@ export default function MonthOutlookStrip({ expected = [], monthKey, money, fixe
             ? `Si todo sale así, te quedan ${money.format(left)} este mes.`
             : `Ojo: vas a gastar ${money.format(-left)} más de lo que ${expectedTotal > 0 ? "esperas recibir" : "te ha entrado"}.`}
         </p>
+      )}
+
+      </>
       )}
 
       {open && (

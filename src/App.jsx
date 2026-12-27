@@ -7295,6 +7295,19 @@ export default function App() {
             return occ.map(o=>({...p,occIdx:o.idx,dayOfMonth:o.day,isPaid:isOccurrencePaid(p,thisMonthKey,o.idx),daysLeft:o.day-_currentDay,
               occLabel:freq==="quincenal"?`${o.idx+1}ª quincena`:freq==="semanal"?`semana ${o.idx+1}`:"",rowKey:`${p.id}-${o.idx}`}));
           }).sort((a,b)=>a.isPaid!==b.isPaid?(a.isPaid?1:-1):a.daysLeft-b.daysLeft);
+          // Para el plan del próximo mes.
+          const nextMonthKey = (()=>{const [y,m]=thisMonthKey.split("-").map(Number);return m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,"0")}`;})();
+          const nextFixedTotal = homePayments.reduce((acc,p)=>acc+paymentMonthTotals(p,nextMonthKey).total,0);
+          // Cuota de cada deuda que sigue activa (primero la más pequeña: es la que se termina antes).
+          const planDebts = homeDebts
+            .map(d=>({id:d.id,name:d.name,remaining:Math.max(0,(Number(d.total)||0)-(Number(d.paid)||0)),monthly:Number(d.monthlyPayment)||0}))
+            .filter(d=>d.remaining>0&&d.monthly>0)
+            .map(d=>({...d,cuota:Math.min(d.monthly,d.remaining)}))
+            .sort((a,b)=>a.remaining-b.remaining);
+          // Día a día = lo que suele gastar fuera de fijos y deudas (el mayor entre este mes y el pasado).
+          const dayToDayOf = (mk)=>homeBudget.filter(r=>monthOf(r)===mk&&(r.type==="Gasto variable"||r.type==="Gasto hormiga")&&!r.linkedPaymentId&&!r.linkedDebtId)
+            .reduce((acc,r)=>acc+(Number(r.amount)||0),0);
+          const planDayToDay = Math.max(dayToDayOf(thisMonthKey), dayToDayOf(prevMonthKey(thisMonthKey)));
           const payTotals = homePayments.reduce((acc,p)=>{const t=paymentMonthTotals(p,thisMonthKey);return {total:acc.total+t.total,paid:acc.paid+t.paid};},{total:0,paid:0});
           const overdueRows=payRows.filter(p=>!p.isPaid&&p.daysLeft<0);
           const todayRows=payRows.filter(p=>!p.isPaid&&p.daysLeft===0);
@@ -7319,6 +7332,19 @@ export default function App() {
                   {p.isPaid?(homeBudget.some(r=>r.linkedPaymentId===p.id&&(r.linkedOcc??0)===p.occIdx&&r.source==="correo"&&monthOf(r)===thisMonthKey)?"Pagado ✓ · 📧 del correo":"Pagado ✓"):p.daysLeft<0?`Vencido · día ${p.dayOfMonth}`:p.daysLeft===0?"¡Hoy!":p.daysLeft<=7?`En ${p.daysLeft} día${p.daysLeft>1?"s":""}`:`Día ${p.dayOfMonth}`}
                 </span>
               </div>
+              {!p.isPaid&&(()=>{
+                // ¿Ya lo pagó y llegó como gasto (p. ej. del correo)? Mismo monto este mes y sin conectar.
+                const amt=Number(p.amount)||0;
+                const match=homeBudget.find(r=>monthOf(r)===thisMonthKey&&r.type!=="Ingreso"&&r.type!=="Ahorro"&&!r.linkedPaymentId&&!r.linkedDebtId
+                  &&Math.abs((Number(r.amount)||0)-amt)<=Math.max(1,amt*0.01));
+                if(!match) return null;
+                return (
+                  <div className="pf-pay-match">
+                    <span>¿Ya lo pagaste? Encontré <strong>{match.description}</strong> ({match.dueDate?`${match.dueDate.slice(8,10)}/${match.dueDate.slice(5,7)}`:""})</span>
+                    <button type="button" className="hf-btn hf-btn--green" onClick={()=>linkHomeRow(match,{paymentId:p.id})}>Sí, es este</button>
+                  </div>
+                );
+              })()}
               <div className="pf-pay-right">
                 <span className="pf-pay-amt" style={urgency==="paid"?{opacity:0.55}:{}}>{money.format(p.amount)}</span>
                 <button type="button" className={`pf-pay-check${p.isPaid?" pf-pay-check--paid":""}`}
@@ -7374,7 +7400,8 @@ export default function App() {
               <MonthOutlookStrip expected={homeExpectedIncomes} monthKey={thisMonthKey} money={money}
                 fixedTotal={payTotals.total} fixedPending={Math.max(0,payTotals.total-payTotals.paid)}
                 spent={totalSpentCats + untaggedSpent} realIncome={realIncome}
-                onChangeExpected={(list)=>setHomeExpectedIncomes(list.slice(-40))}/>
+                onChangeExpected={(list)=>setHomeExpectedIncomes(list.slice(-40))}
+                nextFixed={nextFixedTotal} debts={planDebts} dayToDay={planDayToDay}/>
               <div className="hf-summary-actions">
                 <button type="button" className="hf-btn hf-btn--voice" onClick={()=>setVoiceMoneyOpen(true)}>🎙️ Dictar a Abi</button>
                 <button type="button" className="hf-btn hf-btn--green" onClick={()=>{setHomeBudgetForm(c=>({...c,type:"Ingreso",linkedDebtId:""}));setShowBudgetModal(true);}}>+ Ingreso</button>
