@@ -970,6 +970,7 @@ export default function App() {
   const [editBudgetCat, setEditBudgetCat] = useState(null);
   const [editBudgetAmt, setEditBudgetAmt] = useState("");
   const [newCat, setNewCat] = useState(null); // { emoji, label } mientras crea una categoría propia
+  const [homeViewMonth, setHomeViewMonth] = useState(null); // "2026-11" = viendo un mes archivado; null = el mes actual
   const [bizNoteEdit, setBizNoteEdit] = useState(null); // { id, text } mientras edita la nota de un movimiento del negocio
   const [showMenuModal, setShowMenuModal] = useState(false);
   const [abiMenuPrefs, setAbiMenuPrefs] = useState({ personas: "4", dieta: "normal", pais: "colombia" });
@@ -7252,7 +7253,17 @@ export default function App() {
         {/* ── TAB 3: MIS FINANZAS ── */}
         {homeTab === 3 && (()=>{
           const MONTHS_ES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
-          const thisMonthKey = _currentMonthKey;
+          // Historial: cada número de esta pestaña es del mes que se está viendo. El 1 de cada
+          // mes todo arranca en 0 solo porque se cuenta por mes; los meses pasados quedan guardados.
+          const thisMonthKey = homeViewMonth && homeViewMonth < _currentMonthKey ? homeViewMonth : _currentMonthKey;
+          const isPastMonth = thisMonthKey !== _currentMonthKey;
+          const historyMonths = (()=>{
+            const set=new Set(homeBudget.map(r=>monthOf(r)).filter(k=>k&&k<_currentMonthKey));
+            return [...set].sort().slice(-24);
+          })();
+          const prevHistMonth = [...historyMonths].reverse().find(k=>k<thisMonthKey) || null;
+          const nextHistMonth = isPastMonth ? (historyMonths.find(k=>k>thisMonthKey) || _currentMonthKey) : null;
+          const viewMonthName = MONTHS_ES[Number(thisMonthKey.slice(5,7))-1] + (thisMonthKey.slice(0,4)!==_currentMonthKey.slice(0,4)?` ${thisMonthKey.slice(0,4)}`:"");
           const spentByCat = {};
           homeBudget.forEach(item => {
             if (item.catKey && !["Ingreso","Ahorro"].includes(item.type)) {
@@ -7292,7 +7303,7 @@ export default function App() {
           const payRows = homePayments.flatMap(p=>{
             const occ=paymentOccurrences(p,thisMonthKey);
             const freq=payFreq(p);
-            return occ.map(o=>({...p,occIdx:o.idx,dayOfMonth:o.day,isPaid:isOccurrencePaid(p,thisMonthKey,o.idx),daysLeft:o.day-_currentDay,
+            return occ.map(o=>({...p,occIdx:o.idx,dayOfMonth:o.day,isPaid:isOccurrencePaid(p,thisMonthKey,o.idx),daysLeft:isPastMonth?-1:o.day-_currentDay,
               occLabel:freq==="quincenal"?`${o.idx+1}ª quincena`:freq==="semanal"?`semana ${o.idx+1}`:"",rowKey:`${p.id}-${o.idx}`}));
           }).sort((a,b)=>a.isPaid!==b.isPaid?(a.isPaid?1:-1):a.daysLeft-b.daysLeft);
           // Para el plan del próximo mes.
@@ -7368,15 +7379,32 @@ export default function App() {
             <section className="card hf-card" aria-labelledby="hf-month-title">
               <header className="hf-card-head">
                 <div>
-                  <h3 id="hf-month-title" className="hf-card-title">Mi mes · {MONTHS_ES[new Date().getMonth()]}</h3>
-                  <p className="hf-card-sub">Finanzas personales del hogar</p>
+                  <h3 id="hf-month-title" className="hf-card-title">Mi mes · {viewMonthName}</h3>
+                  <p className="hf-card-sub">{isPastMonth?"Mes archivado · así cerró":"Finanzas personales del hogar"}</p>
+                </div>
+                <div className="hf-month-nav" role="group" aria-label="Ver otros meses">
+                  <button type="button" className="hf-icon-btn" disabled={!prevHistMonth} onClick={()=>setHomeViewMonth(prevHistMonth)}
+                    aria-label="Mes anterior" title={prevHistMonth?"Ver el mes anterior":"No hay meses anteriores con movimientos"}>‹</button>
+                  <button type="button" className="hf-icon-btn" disabled={!isPastMonth} onClick={()=>setHomeViewMonth(nextHistMonth===_currentMonthKey?null:nextHistMonth)}
+                    aria-label="Mes siguiente">›</button>
                 </div>
               </header>
+              {isPastMonth&&(
+                <div className="hf-archive-banner" role="status">
+                  <span>📁 Estás viendo <strong>{viewMonthName}</strong>, un mes archivado.</span>
+                  <button type="button" className="hf-btn hf-btn--outline" onClick={()=>setHomeViewMonth(null)}>Volver a {MONTHS_ES[_today.getMonth()]}</button>
+                </div>
+              )}
               <div className="pf-kpi-row">
                 <div className="pf-kpi">
                   <span className="pf-kpi-label hf-text-good">↑ Ingresos</span>
                   <span className="pf-kpi-val hf-text-good">{money.format(realIncome)}</span>
-                  {homeIncomeGoal>0&&<span className="pf-kpi-sub">meta {money.format(homeIncomeGoal)}</span>}
+                  {(()=>{
+                    const exp=homeExpectedIncomes.filter(e=>!e.month||e.month===thisMonthKey).reduce((a,e)=>a+(Number(e.amount)||0),0);
+                    return exp>0
+                      ? <span className="pf-kpi-sub">de {money.format(exp)} esperados</span>
+                      : homeIncomeGoal>0&&<span className="pf-kpi-sub">meta {money.format(homeIncomeGoal)}</span>;
+                  })()}
                 </div>
                 <div className="pf-kpi">
                   <span className="pf-kpi-label pf-kpi-label--spent">↓ Gastado</span>
@@ -7397,17 +7425,17 @@ export default function App() {
                   <div className="hf-bar"><div className="hf-bar-fill" style={{width:`${healthPct}%`,background:healthColor}}/></div>
                 </div>
               )}
-              <MonthOutlookStrip expected={homeExpectedIncomes} monthKey={thisMonthKey} money={money}
+              {!isPastMonth&&<MonthOutlookStrip expected={homeExpectedIncomes} monthKey={thisMonthKey} money={money}
                 fixedTotal={payTotals.total} fixedPending={Math.max(0,payTotals.total-payTotals.paid)}
                 spent={totalSpentCats + untaggedSpent} realIncome={realIncome}
                 onChangeExpected={(list)=>setHomeExpectedIncomes(list.slice(-40))}
-                nextFixed={nextFixedTotal} debts={planDebts} dayToDay={planDayToDay}/>
-              <div className="hf-summary-actions">
+                nextFixed={nextFixedTotal} debts={planDebts} dayToDay={planDayToDay}/>}
+              {!isPastMonth&&<div className="hf-summary-actions">
                 <button type="button" className="hf-btn hf-btn--voice" onClick={()=>setVoiceMoneyOpen(true)}>🎙️ Dictar a Abi</button>
                 <button type="button" className="hf-btn hf-btn--green" onClick={()=>{setHomeBudgetForm(c=>({...c,type:"Ingreso",linkedDebtId:""}));setShowBudgetModal(true);}}>+ Ingreso</button>
                 <button type="button" className="hf-btn hf-btn--accent" onClick={()=>setQuickExpModal(true)}>+ Gasto</button>
-              </div>
-              {homeIncomeGoal===0&&!editingHomeGoal&&(
+              </div>}
+              {!isPastMonth&&homeIncomeGoal===0&&!editingHomeGoal&&(
                 <button type="button" onClick={()=>{setHomeGoalInput("");setEditingHomeGoal(true);}}
                   style={{marginTop:"12px",background:"none",border:"1px dashed var(--line)",borderRadius:"8px",padding:"7px 12px",fontSize:"12px",color:"var(--muted)",cursor:"pointer",width:"100%"}}>
                   + Definir meta de ingresos del mes
