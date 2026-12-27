@@ -18,6 +18,8 @@ const addMonths = (monthKey, n) => {
   const t = y * 12 + (m - 1) + n;
   return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
 };
+let idSeq = 0;
+const makeId = () => new Date().getTime() * 100 + (idSeq++ % 100);
 const monthName = (key) => MONTHS_ES[Number(key.slice(5, 7)) - 1];
 const monthLong = (key) => `${monthName(key)} ${key.slice(0, 4)}`;
 
@@ -29,7 +31,7 @@ const monthLong = (key) => `${monthName(key)} ${key.slice(0, 4)}`;
  * Los ingresos esperados son un plan: no cuentan como dinero recibido.
  */
 export default function MonthOutlookStrip({ expected = [], monthKey, money, fixedTotal = 0, fixedPending = 0, fixedLaterCount = 0, spent = 0, realIncome = 0, onChangeExpected,
-  planEssentials = [], planOthers = [], onTogglePriority }) {
+  planEssentials = [], planOthers = [], planFor, onTogglePriority }) {
   const [view, setView] = useState("this");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", amount: "", when: "this", months: [] });
@@ -52,7 +54,6 @@ export default function MonthOutlookStrip({ expected = [], monthKey, money, fixe
   const base = expectedTotal > 0 ? expectedTotal : realIncome;
   const left = base - projected;
   const nextLabel = MONTHS_ES[Number(nextKey.slice(5, 7)) - 1];
-  const nextExpected = expected.filter((e) => !e.month || e.month === nextKey).reduce((s, e) => s + (Number(e.amount) || 0), 0);
 
   const add = (e) => {
     e.preventDefault();
@@ -61,30 +62,35 @@ export default function MonthOutlookStrip({ expected = [], monthKey, money, fixe
     const name = form.name.trim().slice(0, 60);
     if (form.when === "months") {
       if (!form.months.length) return;
-      const now = Date.now();
-      onChangeExpected([...expected, ...[...form.months].sort().map((month, i) => ({ id: now + i, name, amount, month }))]);
+            onChangeExpected([...expected, ...[...form.months].sort().map((month) => ({ id: makeId(), name, amount, month }))]);
     } else {
       const month = form.when === "this" ? monthKey : form.when === "next" ? nextKey : null;
-      onChangeExpected([...expected, { id: Date.now(), name, amount, month }]);
+      onChangeExpected([...expected, { id: makeId(), name, amount, month }]);
     }
     setForm({ name: "", amount: "", when: form.when, months: form.months });
   };
   const remove = (id) => onChangeExpected(expected.filter((x) => x.id !== id));
   const toggleMonth = (k) => setForm((f) => ({ ...f, months: f.months.includes(k) ? f.months.filter((x) => x !== k) : [...f.months, k] }));
   const allPicked = pickMonths.every((k) => form.months.includes(k));
+  const viewPlan = view === "this" || view === nextKey || !planFor
+    ? { essentials: planEssentials, others: planOthers }
+    : planFor(view, Math.max(1, pickMonths.indexOf(view) + 1));
+  const viewExpected = expected.filter((e) => !e.month || e.month === view).reduce((s, e) => s + (Number(e.amount) || 0), 0);
 
   return (
     <div className="hf-outlook">
-      <div className="hf-seg hf-outlook-tabs" role="tablist" aria-label="Ver este mes o el próximo">
+      <div className="hf-seg hf-outlook-tabs" role="tablist" aria-label="Ver este mes o el plan de un mes que viene">
         <button type="button" role="tab" aria-selected={view === "this"} className={view === "this" ? "hf-seg-on" : ""} onClick={() => setView("this")}>Este mes</button>
-        <button type="button" role="tab" aria-selected={view === "next"} className={view === "next" ? "hf-seg-on" : ""} onClick={() => setView("next")}>
-          Plan de {nextLabel}
-        </button>
+        {pickMonths.map((k, i) => (
+          <button key={k} type="button" role="tab" aria-selected={view === k} className={view === k ? "hf-seg-on" : ""} onClick={() => setView(k)}>
+            {i === 0 ? `Plan de ${monthName(k)}` : `${monthName(k)}${k.slice(0, 4) !== nextKey.slice(0, 4) ? ` ${k.slice(2, 4)}` : ""}`}
+          </button>
+        ))}
       </div>
 
-      {view === "next" ? (
+      {view !== "this" ? (
         <>
-          <NextMonthPlan monthLabel={nextLabel} expected={nextExpected} essentials={planEssentials} others={planOthers} money={money} onTogglePriority={onTogglePriority} />
+          <NextMonthPlan key={view} monthLabel={monthName(view)} expected={viewExpected} essentials={viewPlan.essentials} others={viewPlan.others} money={money} onTogglePriority={onTogglePriority} />
           <button type="button" className="hf-link hf-plan-edit" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
             {open ? "Cerrar" : "✎ Editar ingresos esperados"}
           </button>

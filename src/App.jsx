@@ -7342,20 +7342,26 @@ export default function App() {
           }).sort((a,b)=>a.isPaid!==b.isPaid?(a.isPaid?1:-1):a.daysLeft-b.daysLeft);
           // Para el plan del próximo mes: esenciales primero; lo demás (otros fijos y cuotas de deudas) después.
           const nextMonthKey = (()=>{const [y,m]=thisMonthKey.split("-").map(Number);return m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,"0")}`;})();
-          const planEssentials = [];
-          const planOthers = [];
-          homePayments.forEach(p=>{
-            const amount=paymentMonthTotals(p,nextMonthKey).total;
-            if(amount<=0) return;
-            const rank=essentialRank(p);
-            if(rank>=0) planEssentials.push({id:p.id,name:p.name,amount,rank});
-            else planOthers.push({id:p.id,name:p.name,amount,kind:"fijo",priority:!!p.priority});
-          });
-          homeDebts.forEach(d=>{
-            const remaining=Math.max(0,(Number(d.total)||0)-(Number(d.paid)||0));
-            const monthly=Number(d.monthlyPayment)||0;
-            if(remaining>0&&monthly>0) planOthers.push({id:d.id,name:d.name,amount:Math.min(monthly,remaining),kind:"deuda",remaining,priority:!!d.priority});
-          });
+          // Plan de cualquier mes que viene (ahead = 1 es el próximo). Las deudas van bajando:
+          // si al ritmo de su cuota ya estaría pagada ese mes, no aparece.
+          const planFor = (mk, ahead=1) => {
+            const essentials = [];
+            const others = [];
+            homePayments.forEach(p=>{
+              const amount=paymentMonthTotals(p,mk).total;
+              if(amount<=0) return;
+              const rank=essentialRank(p);
+              if(rank>=0) essentials.push({id:p.id,name:p.name,amount,rank});
+              else others.push({id:p.id,name:p.name,amount,kind:"fijo",priority:!!p.priority});
+            });
+            homeDebts.forEach(d=>{
+              const monthly=Number(d.monthlyPayment)||0;
+              const remaining=Math.max(0,(Number(d.total)||0)-(Number(d.paid)||0)-monthly*Math.max(0,ahead-1));
+              if(remaining>0&&monthly>0) others.push({id:d.id,name:d.name,amount:Math.min(monthly,remaining),kind:"deuda",remaining,priority:!!d.priority});
+            });
+            return { essentials, others };
+          };
+          const { essentials: planEssentials, others: planOthers } = planFor(nextMonthKey, 1);
           const payTotals = homePayments.reduce((acc,p)=>{const t=paymentMonthTotals(p,thisMonthKey);return {total:acc.total+t.total,paid:acc.paid+t.paid};},{total:0,paid:0});
           const notStartedPays = homePayments.filter(p=>!paymentStarted(p,thisMonthKey));
           const nextMonthName = new Date(Number(nextMonthKey.slice(0,4)),Number(nextMonthKey.slice(5,7))-1,1).toLocaleDateString("es-CO",{month:"long"});
@@ -7477,7 +7483,7 @@ export default function App() {
                 fixedTotal={payTotals.total} fixedPending={Math.max(0,payTotals.total-payTotals.paid)} fixedLaterCount={notStartedPays.length}
                 spent={totalSpentCats + untaggedSpent} realIncome={realIncome}
                 onChangeExpected={(list)=>setHomeExpectedIncomes(list.filter(e=>!e.month||e.month>=prevMonthKey(prevMonthKey(_currentMonthKey))).slice(-200))}
-                planEssentials={planEssentials} planOthers={planOthers}
+                planEssentials={planEssentials} planOthers={planOthers} planFor={planFor}
                 onTogglePriority={(o)=>o.kind==="deuda"
                   ? setHomeDebts(prev=>prev.map(d=>d.id===o.id?{...d,priority:!d.priority}:d))
                   : setHomePayments(prev=>prev.map(p=>p.id===o.id?{...p,priority:!p.priority}:p))}/>}

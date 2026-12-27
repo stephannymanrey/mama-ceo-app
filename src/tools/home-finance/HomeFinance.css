@@ -342,7 +342,8 @@
   margin-top: 4px; padding: 7px 10px; border-radius: 8px; background: rgba(29, 158, 117, 0.07); font-size: 12px; color: var(--ink); }
 
 /* Mi mes: este mes / plan del próximo mes */
-.hf-outlook-tabs { margin-bottom: 10px; }
+.hf-outlook-tabs { margin-bottom: 10px; display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+.hf-outlook-tabs button { text-transform: capitalize; flex-shrink: 0; }
 .hf-plan { padding: 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
 .hf-plan-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .hf-plan-head > div { display: flex; flex-direction: column; gap: 2px; }
