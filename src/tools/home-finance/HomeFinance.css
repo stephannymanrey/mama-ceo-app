@@ -256,3 +256,16 @@
 @media (max-width: 600px) {
   .hf-movs-edit { padding-left: 10px; }
 }
+
+/* Micrófono compacto (2026-12-27): botón redondo, sin texto, para no tapar montos.
+   La pestaña deja espacio abajo para que lo último no quede debajo del botón. */
+.hf-fab { width: 56px; height: 56px; padding: 0; justify-content: center; right: 24px; }
+.hf-fab-label { display: none; }
+.hf-tab-fin { padding-bottom: 88px; }
+@media (max-width: 480px) { .hf-fab { width: 52px; height: 52px; right: 14px; padding: 0; } }
+
+/* "¿Este gasto es…?" (abono de deuda o pago fijo) */
+.hf-movs-link { display: flex; flex-direction: column; gap: 4px; }
+.hf-movs-select { border: 1.5px solid var(--line); border-radius: 9px; background: #fff; padding: 8px 10px; font: inherit; font-size: 13px;
+  color: var(--ink); min-height: 38px; max-width: 360px; }
+.hf-movs-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

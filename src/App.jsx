@@ -1527,6 +1527,7 @@ export default function App() {
   }, { income: 0, fixed: 0, variable: 0, smallLeaks: 0, debt: 0, savings: 0 });
   const homePaymentsPaidThisMonth = homePayments
     .filter(p => p.lastPaidMonth === _currentMonthKey)
+    .filter(p => !homeBudget.some(r => r.linkedPaymentId === p.id && homeRowMonthKey(r) === _currentMonthKey))
     .reduce((s, p) => s + p.amount, 0);
   const homeSpent = homeBudgetTotals.fixed + homeBudgetTotals.variable + homeBudgetTotals.smallLeaks + homeBudgetTotals.debt + homePaymentsPaidThisMonth;
   const homeAvailable = homeBudgetTotals.income - homeSpent - homeBudgetTotals.savings;
@@ -2622,8 +2623,73 @@ export default function App() {
   };
   // Para el dictado: ¿ya hay algo parecido registrado (sobre todo, del correo)?
   const findDuplicateForVoice = (candidate) => findSimilarMovement(homeBudgetRef.current, candidate);
+  // ── Movimientos conectados con deudas y pagos fijos ──
+  // Un gasto puede ser el abono de una deuda (suma a lo pagado) o un pago fijo del mes
+  // (lo marca pagado). Al quitar la conexión o borrar el movimiento, se deshace.
+  // force: al cambiar la conexión a mano también se deshace un abono viejo (hecho con "Abonar").
+  // Al borrar, solo se deshace lo conectado desde aquí, para no mover deudas viejas sin querer.
+  const undoRowLink = (row, force = false) => {
+    if (row.linkedDebtId && (row.linkedByEdit || force)) {
+      setHomeDebts((prev) => prev.map((d) => d.id === row.linkedDebtId ? { ...d, paid: Math.max(0, (Number(d.paid) || 0) - (Number(row.amount) || 0)) } : d));
+    }
+    if (row.linkedPaymentId) {
+      const m = monthOf(row);
+      const others = homeBudgetRef.current.some((r) => r.id !== row.id && r.linkedPaymentId === row.linkedPaymentId && monthOf(r) === m);
+      if (!others) setHomePayments((prev) => prev.map((x) => x.id === row.linkedPaymentId && x.lastPaidMonth === m ? { ...x, lastPaidMonth: null } : x));
+    }
+  };
+  // target: { debtId } | { paymentId } | null (gasto normal)
+  const linkHomeRow = (row, target) => {
+    if (row.linkedDebtId || row.linkedPaymentId) undoRowLink(row, true);
+    let patch = { linkedDebtId: null, linkedPaymentId: null, linkedByEdit: false };
+    if (target?.debtId) {
+      const debt = homeDebts.find((d) => d.id === target.debtId);
+      if (!debt) return;
+      patch = { type: "Deuda", linkedDebtId: debt.id, linkedPaymentId: null, linkedByEdit: true, catKey: "hogar", antKind: null };
+      setHomeDebts((prev) => prev.map((d) => d.id === debt.id ? { ...d, paid: Math.min(Number(d.total) || 0, (Number(d.paid) || 0) + (Number(row.amount) || 0)) } : d));
+    } else if (target?.paymentId) {
+      const pay = homePayments.find((x) => x.id === target.paymentId);
+      if (!pay) return;
+      patch = { type: "Gasto fijo", linkedPaymentId: pay.id, linkedDebtId: null, linkedByEdit: false, catKey: pay.catKey || "hogar", antKind: null };
+      setHomePayments((prev) => prev.map((x) => x.id === pay.id ? { ...x, lastPaidMonth: monthOf(row) } : x));
+    } else if (row.type === "Deuda" || row.linkedPaymentId) {
+      patch.type = "Gasto variable";
+      patch.catKey = row.catKey || "hogar";
+    }
+    const m = monthOf(row);
+    setHomeBudget((prev) => prev
+      // Si ese pago fijo ya tenía su movimiento creado solo, este lo reemplaza (no contar doble).
+      .filter((x) => !(target?.paymentId && x.id !== row.id && x.source === "pago-fijo" && x.linkedPaymentId === target.paymentId && monthOf(x) === m))
+      .map((x) => x.id === row.id ? { ...x, ...patch } : x));
+  };
+  // Marcar un pago fijo como pagado crea su movimiento (antes había que anotarlo aparte).
+  // Si ya hay un movimiento conectado (p. ej. llegó del correo), no se duplica.
+  const togglePaidPayment = (p, monthKey) => {
+    const linked = homeBudget.filter((r) => r.linkedPaymentId === p.id && monthOf(r) === monthKey);
+    if (p.lastPaidMonth === monthKey) {
+      setHomePayments((prev) => prev.map((x) => x.id === p.id ? { ...x, lastPaidMonth: null } : x));
+      // El que se creó solo se borra; uno del correo se queda como gasto normal.
+      setHomeBudget((prev) => prev
+        .filter((r) => !(r.linkedPaymentId === p.id && monthOf(r) === monthKey && r.source === "pago-fijo"))
+        .map((r) => r.linkedPaymentId === p.id && monthOf(r) === monthKey ? { ...r, linkedPaymentId: null, type: "Gasto variable" } : r));
+      return;
+    }
+    setHomePayments((prev) => prev.map((x) => x.id === p.id ? { ...x, lastPaidMonth: monthKey } : x));
+    if (linked.length) return;
+    const today = getTodayInputValue();
+    const dueDate = today.slice(0, 7) === monthKey ? today : `${monthKey}-${String(Math.min(28, Number(p.dayOfMonth) || 1)).padStart(2, "0")}`;
+    setHomeBudget((prev) => [{
+      id: Date.now(), type: "Gasto fijo", description: p.name, amount: Number(p.amount) || 0, dueDate,
+      createdAt: timestampFromInputDate(dueDate), linkedDebtId: null, linkedPaymentId: p.id,
+      catKey: p.catKey || "hogar", antKind: null, source: "pago-fijo",
+    }, ...prev]);
+  };
+  // Un pago fijo marcado pagado sin movimiento conectado (los de antes) se sigue sumando aparte.
+  const paymentHasRow = (p, monthKey) => homeBudget.some((r) => r.linkedPaymentId === p.id && monthOf(r) === monthKey);
+
   const deleteHomeBudgetItem = (item) => {
     if (!window.confirm(`¿Eliminar "${item.description}" (${money.format(item.amount)})?`)) return;
+    undoRowLink(item);
     setHomeBudget((current) => current.filter((x) => x.id !== item.id));
   };
   const confirmPendingToBusiness = (item) => {
@@ -7099,7 +7165,7 @@ export default function App() {
           });
           // Incluir pagos fijos marcados como pagados este mes
           homePayments.forEach(p => {
-            if (p.lastPaidMonth === thisMonthKey) {
+            if (p.lastPaidMonth === thisMonthKey && !paymentHasRow(p, thisMonthKey)) {
               const k = p.catKey || "hogar";
               spentByCat[k] = (spentByCat[k]||0) + p.amount;
             }
@@ -7143,13 +7209,13 @@ export default function App() {
               <div className="pf-pay-info">
                 <span className="pf-pay-name" style={urgency==="paid"?{opacity:0.55}:{}}>{p.name}</span>
                 <span className="pf-pay-status" style={{color:urgency==="urgent"?"#DC2626":urgency==="soon"?"#D97706":urgency==="paid"?"var(--green)":"var(--muted)"}}>
-                  {p.isPaid?"Pagado ✓":p.daysLeft<0?`Vencido · día ${p.dayOfMonth}`:p.daysLeft===0?"¡Hoy!":p.daysLeft<=7?`En ${p.daysLeft} día${p.daysLeft>1?"s":""}`:`Día ${p.dayOfMonth}`}
+                  {p.isPaid?(homeBudget.some(r=>r.linkedPaymentId===p.id&&r.source==="correo"&&monthOf(r)===thisMonthKey)?"Pagado ✓ · 📧 del correo":"Pagado ✓"):p.daysLeft<0?`Vencido · día ${p.dayOfMonth}`:p.daysLeft===0?"¡Hoy!":p.daysLeft<=7?`En ${p.daysLeft} día${p.daysLeft>1?"s":""}`:`Día ${p.dayOfMonth}`}
                 </span>
               </div>
               <div className="pf-pay-right">
                 <span className="pf-pay-amt" style={urgency==="paid"?{opacity:0.55}:{}}>{money.format(p.amount)}</span>
                 <button type="button" className={`pf-pay-check${p.isPaid?" pf-pay-check--paid":""}`}
-                  onClick={()=>setHomePayments(prev=>prev.map(x=>x.id===p.id?{...x,lastPaidMonth:p.isPaid?null:thisMonthKey}:x))}>
+                  onClick={()=>togglePaidPayment(p, thisMonthKey)}>
                   {p.isPaid?"✓":"Pagar"}
                 </button>
                 <button type="button" className="fin-del-btn" onClick={()=>setHomePayments(prev=>prev.filter(x=>x.id!==p.id))} aria-label="Cerrar">×</button>
@@ -7157,7 +7223,7 @@ export default function App() {
             </div>
           );
           return (
-          <div key="tab-3" className="tab-content-anim" style={{display:"flex",flexDirection:"column",gap:"14px"}}>
+          <div key="tab-3" className="tab-content-anim hf-tab-fin" style={{display:"flex",flexDirection:"column",gap:"14px"}}>
 
             {/* Correo conectado: solo aparece cuando su backend (SES + Lambda) está
                 desplegado — ver lambda/MOVEMENTS-SYNC-DEPLOY.md. */}
@@ -7280,19 +7346,15 @@ export default function App() {
             {/* ── MOVIMIENTOS DEL MES: corregir categoría, ver el correo de origen ── */}
             <MonthMovementsCard rows={homeBudget.filter(i => monthOf(i) === thisMonthKey)} budgetCats={budgetCats} money={money}
               onUpdate={(id, patch) => setHomeBudget(prev => prev.map(x => x.id === id ? { ...x, ...patch } : x))}
-              onDelete={deleteHomeBudgetItem}/>
+              onDelete={deleteHomeBudgetItem}
+              debts={homeDebts.filter(d => (Number(d.paid) || 0) < (Number(d.total) || 0) || homeBudget.some(r => r.linkedDebtId === d.id && monthOf(r) === thisMonthKey))}
+              payments={homePayments} onLink={linkHomeRow}/>
 
             {/* ── PRESUPUESTO QUE SE LLENA CON LOS INGRESOS ── */}
             <BudgetFundingCard budgetCats={budgetCats} incomes={monthIncomes} money={money}
               onAddIncome={()=>{setHomeBudgetForm(c=>({...c,type:"Ingreso",linkedDebtId:""}));setShowBudgetModal(true);}}
               onDictate={()=>setVoiceMoneyOpen(true)}
               onDeleteIncome={deleteHomeBudgetItem}/>
-
-            {/* ── GASTOS HORMIGA ── */}
-            <AntExpensesCard items={monthAnts} prevMonthTotal={prevMonthAntTotal} money={money}
-              onAdd={()=>{setHomeBudgetForm(c=>({...c,type:"Gasto hormiga",linkedDebtId:"",antKind:"cafe",catKey:"personal"}));setShowBudgetModal(true);}}
-              onDictate={()=>setVoiceMoneyOpen(true)}
-              onDelete={deleteHomeBudgetItem}/>
 
             {/* ── PAGOS FIJOS ── */}
             <section className="card hf-card" aria-labelledby="hf-pay-title">
@@ -7315,6 +7377,12 @@ export default function App() {
                 </>
               )}
             </section>
+
+            {/* ── GASTOS HORMIGA ── */}
+            <AntExpensesCard items={monthAnts} prevMonthTotal={prevMonthAntTotal} money={money}
+              onAdd={()=>{setHomeBudgetForm(c=>({...c,type:"Gasto hormiga",linkedDebtId:"",antKind:"cafe",catKey:"personal"}));setShowBudgetModal(true);}}
+              onDictate={()=>setVoiceMoneyOpen(true)}
+              onDelete={deleteHomeBudgetItem}/>
 
             {/* ── DEUDAS ── */}
             <DebtsCard debts={homeDebts} abonos={homeBudget.filter(i=>i.linkedDebtId)} money={money}

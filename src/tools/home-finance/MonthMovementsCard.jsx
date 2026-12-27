@@ -7,7 +7,8 @@ import { emailLink } from "./financeHelpers";
  * donde salió y borrar lo que sobra.
  *
  * rows: movimientos de este mes (homeBudget), budgetCats, money.
- * onUpdate(id, cambios) · onDelete(fila)
+ * debts/payments: para decir "este gasto es el abono de una deuda" o "es un pago fijo".
+ * onUpdate(id, cambios) · onDelete(fila) · onLink(fila, {debtId}|{paymentId}|null)
  */
 const FILTERS = [
   { key: "all", label: "Todo" },
@@ -23,7 +24,7 @@ const EXPENSE_TYPES = [
 ];
 const PAGE = 8;
 
-export default function MonthMovementsCard({ rows = [], budgetCats = [], money, onUpdate, onDelete }) {
+export default function MonthMovementsCard({ rows = [], budgetCats = [], money, onUpdate, onDelete, debts = [], payments = [], onLink }) {
   const [filter, setFilter] = useState("all");
   const [openId, setOpenId] = useState(null);
   const [showAll, setShowAll] = useState(false);
@@ -90,7 +91,32 @@ export default function MonthMovementsCard({ rows = [], budgetCats = [], money, 
 
                 {open && (
                   <div className="hf-movs-edit">
-                    {!isIn && r.type !== "Deuda" && (
+                    {!isIn && onLink && (debts.length > 0 || payments.length > 0) && (
+                      <label className="hf-movs-link">
+                        <span className="hf-label">¿Este gasto es…?</span>
+                        <select className="hf-movs-select"
+                          value={r.linkedDebtId ? `d:${r.linkedDebtId}` : r.linkedPaymentId ? `p:${r.linkedPaymentId}` : ""}
+                          onChange={(e) => {
+                            const [k, id] = e.target.value.split(":");
+                            onLink(r, k === "d" ? { debtId: Number(id) || id } : k === "p" ? { paymentId: Number(id) || id } : null);
+                          }}>
+                          <option value="">Un gasto normal</option>
+                          {debts.length > 0 && (
+                            <optgroup label="El abono de una deuda">
+                              {debts.map((d) => <option key={d.id} value={`d:${d.id}`}>📋 {d.name}</option>)}
+                            </optgroup>
+                          )}
+                          {payments.length > 0 && (
+                            <optgroup label="Un pago fijo del mes">
+                              {payments.map((x) => <option key={x.id} value={`p:${x.id}`}>🏠 {x.name}</option>)}
+                            </optgroup>
+                          )}
+                        </select>
+                        {r.linkedDebtId && <span className="hf-mov-meta">Se sumó a lo que llevas pagado de esa deuda.</span>}
+                        {r.linkedPaymentId && <span className="hf-mov-meta">Ese pago fijo quedó marcado como pagado.</span>}
+                      </label>
+                    )}
+                    {!isIn && r.type !== "Deuda" && !r.linkedPaymentId && (
                       <>
                         <p className="hf-label">Tipo</p>
                         <div className="hf-seg hf-seg--wrap" role="group" aria-label="Tipo de gasto">
@@ -101,7 +127,7 @@ export default function MonthMovementsCard({ rows = [], budgetCats = [], money, 
                         </div>
                       </>
                     )}
-                    {!isIn && r.type !== "Ahorro" && r.type !== "Deuda" && (
+                    {!isIn && r.type !== "Ahorro" && r.type !== "Deuda" && !r.linkedPaymentId && (
                       <>
                         <p className="hf-label">Categoría</p>
                         <div className="hf-movs-cats" role="group" aria-label="Categoría">
