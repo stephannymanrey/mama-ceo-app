@@ -15,7 +15,7 @@ import { getMethod, getUserId } from "./_shared/auth.mjs";
 import { randomToken } from "./_shared/token.mjs";
 import { isNonEmptyString } from "./_shared/validate.mjs";
 import { getAccess, hasAccess, sdkStore, identityFromClaims, EXPIRED_BODY } from "./_shared/access.mjs";
-import { orgDomain, normalizeTrustedList } from "./_shared/mailTrust.mjs";
+import { orgDomain, normalizeTrustedList, isPersonalMailDomain } from "./_shared/mailTrust.mjs";
 
 const dynamo = new DynamoDBClient({ region: process.env.AWS_REGION || "us-east-1" });
 const TOKENS_TABLE = process.env.TOKENS_TABLE || "mamaceo_inbound_tokens";
@@ -116,6 +116,7 @@ export const handler = async (event) => {
     if (action === "trust-sender" || action === "untrust-sender") {
       const domain = orgDomain(body.domain);
       if (!domain) return respond(400, { error: "Dominio inválido" }, event, METHODS);
+      if (action === "trust-sender" && isPersonalMailDomain(domain)) return respond(400, { error: "Un correo personal no puede ser tu banco" }, event, METHODS);
       const current = await readTrusted(userId);
       const next = action === "trust-sender"
         ? [...new Set([...current, domain])]

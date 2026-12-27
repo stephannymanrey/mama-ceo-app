@@ -171,7 +171,7 @@ export default function PendingMovementsPanel({ sync, money, currency, budgetCat
             <div key={item.item_id} className="pms-item">
               <Head item={item} />
               <p className="pms-item-source">
-                {item.verified ? `de ${item.bankDomain}` : `No pudimos comprobar que venga del banco${item.fromAddress ? ` (${item.fromAddress})` : ""}. Revísalo.`}
+                {item.verified ? `de ${item.bankDomain}` : item.manualForward ? `Lo reenviaste tú${item.bankDomain ? ` · de ${item.bankDomain}` : ""}. Revisa el monto y elige dónde va.` : `No pudimos comprobar que venga del banco${item.fromAddress ? ` (${item.fromAddress})` : ""}. Revísalo.`}
               </p>
               <div className="pms-item-actions">
                 <button type="button" disabled={resolving === item.item_id} onClick={() => add(item, "home")}>Agregar a Hogar</button>

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   orgDomain, domainOfAddress, dkimPassDomains, senderVerified,
   gmailForwardConfirmation, movementFingerprint, normalizeTrustedList,
+  isPersonalMailDomain, forwardedOriginalSender,
 } from "./mailTrust.mjs";
 
 const raw = (headers) => headers.join("\r\n") + "\r\n\r\nCuerpo del correo";
@@ -77,4 +78,13 @@ test("lista de bancos de confianza: limpia, sin repetidos y con tope", () => {
   assert.deepEqual(normalizeTrustedList(["Alertas.Bancolombia.com.co", "bancolombia.com.co", "", null, "nu.com.co"]), ["bancolombia.com.co", "nu.com.co"]);
   assert.equal(normalizeTrustedList(Array.from({ length: 50 }, (_, i) => `b${i}.com`)).length, 30);
   assert.deepEqual(normalizeTrustedList("x"), []);
+});
+
+test("reenvío manual: Gmail/Outlook nunca son el banco, y se reconoce el banco original", () => {
+  for (const d of ["gmail.com", "hotmail.es", "outlook.com.co", "yahoo.com.mx", "icloud.com"]) assert.equal(isPersonalMailDomain(d), true, d);
+  for (const d of ["bancolombia.com.co", "bbva.mx", "nequi.com.co", ""]) assert.equal(isPersonalMailDomain(d), false, d);
+  const gmail = "---------- Forwarded message ---------\nDe: Bancolombia <alertasynotificaciones@an.notificacionesbancolombia.com>\nDate: lun, 1 dic 2026\nSubject: Compra";
+  assert.equal(forwardedOriginalSender(gmail), "alertasynotificaciones@an.notificacionesbancolombia.com");
+  assert.equal(forwardedOriginalSender("*From:* BBVA <avisos@bbva.mx>"), "avisos@bbva.mx");
+  assert.equal(forwardedOriginalSender("sin cabeceras"), null);
 });

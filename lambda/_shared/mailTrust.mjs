@@ -28,6 +28,27 @@ export function orgDomain(domain) {
   return parts.slice(-2).join(".");
 }
 
+// Proveedores de correo personal: un correo que llega "desde" aquí es un reenvío manual
+// (o alguien escribiendo), nunca el banco. No pueden quedar como "banco de confianza".
+const PERSONAL_MAIL = new Set([
+  "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com",
+  "yahoo.com", "ymail.com", "icloud.com", "me.com", "mac.com", "aol.com", "proton.me", "protonmail.com",
+  "gmx.com", "zoho.com", "yandex.com", "mail.com",
+]);
+export function isPersonalMailDomain(domain) {
+  const d = String(domain || "").toLowerCase();
+  if (!d) return false;
+  if (PERSONAL_MAIL.has(d)) return true;
+  // hotmail.es, outlook.com.co, yahoo.com.mx, live.cl...
+  return /^(hotmail|outlook|live|yahoo|gmx)\.[a-z.]+$/.test(d);
+}
+
+/** En un reenvío manual, busca el remitente original ("De:/From: Banco <x@banco.com>"). */
+export function forwardedOriginalSender(text) {
+  const m = /(?:^|\n)\s*(?:\*?De|\*?From)\s*:\*?\s*[^\n]*?<?([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})>?/i.exec(String(text || "").slice(0, 8000));
+  return m ? m[1].toLowerCase() : null;
+}
+
 export function domainOfAddress(address) {
   const m = /@([^\s>@]+)\s*>?\s*$/.exec(String(address || "").trim());
   return m ? m[1].toLowerCase() : null;

@@ -43,6 +43,8 @@ test('"este es mi banco": guarda el dominio de la organización y se puede quita
   assert.deepEqual(r.body.trusted, ["bancolombia.com.co"]);
   r = await call(ev("u1", { action: "trust-sender", domain: "nada" }));
   assert.equal(r.status, 400);
+  r = await call(ev("u1", { action: "trust-sender", domain: "gmail.com" }));
+  assert.equal(r.status, 400);
   // Otra usuaria no ve los bancos de u1.
   r = await call(ev("u2", { action: "list-pending" }));
   assert.deepEqual(r.body.trusted, []);

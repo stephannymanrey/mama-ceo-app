@@ -22,7 +22,7 @@ import { simpleParser } from "mailparser";
 import { checkAndIncrUserDailyLimit } from "./_shared/rateLimit.mjs";
 import { isNonEmptyString, isPositiveNumber } from "./_shared/validate.mjs";
 import { computeAccess, sdkStore, accessConfig } from "./_shared/access.mjs";
-import { dkimPassDomains, senderVerified, domainOfAddress, orgDomain, gmailForwardConfirmation, movementFingerprint, normalizeTrustedList } from "./_shared/mailTrust.mjs";
+import { dkimPassDomains, senderVerified, domainOfAddress, orgDomain, gmailForwardConfirmation, movementFingerprint, normalizeTrustedList, isPersonalMailDomain, forwardedOriginalSender } from "./_shared/mailTrust.mjs";
 
 const s3 = new S3Client({ region: process.env.AWS_REGION || "us-east-1" });
 const dynamo = new DynamoDBClient({ region: process.env.AWS_REGION || "us-east-1" });
@@ -195,9 +195,15 @@ export const handler = async (event) => {
       if (!extraction) { console.log("No es un movimiento bancario reconocible, se descarta."); continue; }
 
       // ¿Viene de verdad del banco? (firma DKIM comprobada por SES) ¿y ella ya confía en ese banco?
-      const bankDomain = orgDomain(domainOfAddress(fromAddress));
-      const verified = senderVerified(fromAddress, dkimPassDomains(raw.toString("utf8", 0, Math.min(raw.length, 64 * 1024))));
-      const trusted = bankDomain ? (await readTrustedDomains(userId)).includes(bankDomain) : false;
+      // Reenvío manual (llega "desde" Gmail/Outlook...): la firma es del proveedor, no del banco.
+      // Nunca entra solo; se muestra el banco original solo como referencia, sin verificar.
+      const senderDomain = orgDomain(domainOfAddress(fromAddress));
+      const manualForward = isPersonalMailDomain(senderDomain);
+      const bankDomain = manualForward
+        ? (orgDomain(domainOfAddress(forwardedOriginalSender(parsedMail.text || ""))) || null)
+        : senderDomain;
+      const verified = !manualForward && senderVerified(fromAddress, dkimPassDomains(raw.toString("utf8", 0, Math.min(raw.length, 64 * 1024))));
+      const trusted = verified && bankDomain ? (await readTrustedDomains(userId)).includes(bankDomain) : false;
 
       const fp = movementFingerprint({ fromDomain: bankDomain, ...extraction });
       if (!(await claimFingerprint(userId, fp))) { console.log("Movimiento repetido (mismo correo), se ignora."); continue; }
@@ -213,6 +219,7 @@ export const handler = async (event) => {
           fromAddress,
           bankDomain: bankDomain || null,
           verified,
+          manualForward,
           autoAccept: verified && trusted,
           fingerprint: fp,
           snippet: bodyText.slice(0, 300),
