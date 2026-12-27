@@ -293,3 +293,7 @@
 .biz-note-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .biz-note-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 .biz-note-form .hf-movs-note { flex: 1 1 180px; }
+
+/* Gastos hormiga editables */
+.hf-ant-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 0; }
+.hf-ant-row:disabled { cursor: default; }

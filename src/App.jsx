@@ -7448,7 +7448,8 @@ export default function App() {
             </section>
 
             {/* ── GASTOS HORMIGA ── */}
-            <AntExpensesCard items={monthAnts} prevMonthTotal={prevMonthAntTotal} money={money}
+            <AntExpensesCard items={monthAnts} prevMonthTotal={prevMonthAntTotal} money={money} budgetCats={budgetCats}
+              onUpdate={(id, patch) => setHomeBudget(prev => prev.map(x => x.id === id ? { ...x, ...patch } : x))}
               onAdd={()=>{setHomeBudgetForm(c=>({...c,type:"Gasto hormiga",linkedDebtId:"",antKind:"cafe",catKey:"personal"}));setShowBudgetModal(true);}}
               onDictate={()=>setVoiceMoneyOpen(true)}
               onDelete={deleteHomeBudgetItem}/>

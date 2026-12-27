@@ -1,11 +1,17 @@
+import { useState } from "react";
 import { ANT_KINDS, antKindOf } from "./financeHelpers";
 
 /**
  * Gastos hormiga del mes: cuánto suman, en qué se van (clasificados por la IA
  * cuando llegan por correo o voz, o por palabras clave si se escribieron a
  * mano) y cuánto representan al año si siguen al mismo ritmo.
+ *
+ * Cada gasto se puede corregir: cambiar el tipo de hormiga o decir "no es
+ * hormiga" y elegir su categoría (onUpdate(id, cambios)).
  */
-export default function AntExpensesCard({ items, prevMonthTotal, money, onAdd, onDictate, onDelete }) {
+export default function AntExpensesCard({ items, prevMonthTotal, money, onAdd, onDictate, onDelete, onUpdate, budgetCats = [] }) {
+  const [openId, setOpenId] = useState(null);
+  const [showAll, setShowAll] = useState(false);
   const total = items.reduce((s, i) => s + i.amount, 0);
   const today = new Date();
   const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
@@ -17,7 +23,10 @@ export default function AntExpensesCard({ items, prevMonthTotal, money, onAdd, o
     return { ...k, total: list.reduce((s, i) => s + i.amount, 0), count: list.length };
   }).filter((k) => k.total > 0).sort((a, b) => b.total - a.total);
   const top = byKind[0];
-  const recent = [...items].sort((a, b) => (b.dueDate || "").localeCompare(a.dueDate || "") || b.id - a.id).slice(0, 6);
+  const sortedItems = [...items].sort((a, b) => (b.dueDate || "").localeCompare(a.dueDate || "") || b.id - a.id);
+  const recent = showAll ? sortedItems : sortedItems.slice(0, 6);
+  // "No es hormiga": pasa a gasto normal en la categoría elegida (sale de esta tarjeta).
+  const notAnt = (i, catKey) => { onUpdate?.(i.id, { type: "Gasto variable", antKind: null, catKey }); setOpenId(null); };
 
   return (
     <section className="card hf-card" aria-labelledby="hf-ant-title">
@@ -67,23 +76,61 @@ export default function AntExpensesCard({ items, prevMonthTotal, money, onAdd, o
           )}
 
           <div className="hf-subsection">
-            <p className="hf-label">Últimos</p>
+            <p className="hf-label">Últimos{onUpdate ? " · toca uno para corregirlo" : ""}</p>
             <ul className="hf-mov-list">
               {recent.map((i) => {
                 const kind = ANT_KINDS.find((k) => k.key === antKindOf(i));
+                const open = openId === i.id;
                 return (
-                  <li key={i.id} className="hf-mov">
-                    <span className="hf-mov-ico" aria-hidden="true">{kind?.emoji || "🐜"}</span>
-                    <div className="hf-mov-info">
-                      <span className="hf-mov-desc">{i.description}</span>
-                      <span className="hf-mov-meta">{i.dueDate ? i.dueDate.slice(8, 10) + "/" + i.dueDate.slice(5, 7) : ""}{i.source === "correo" ? " · desde tu correo" : ""}</span>
+                  <li key={i.id} className={`hf-movs-item${open ? " hf-movs-item--open" : ""}`}>
+                    <div className="hf-mov">
+                      <button type="button" className="hf-movs-row hf-ant-row" aria-expanded={open} disabled={!onUpdate}
+                        onClick={() => setOpenId(open ? null : i.id)}>
+                        <span className="hf-mov-ico" aria-hidden="true">{kind?.emoji || "🐜"}</span>
+                        <span className="hf-mov-info">
+                          <span className="hf-mov-desc">{i.description}</span>
+                          {i.note && <span className="hf-mov-note">📝 {i.note}</span>}
+                          <span className="hf-mov-meta">{i.dueDate ? i.dueDate.slice(8, 10) + "/" + i.dueDate.slice(5, 7) : ""}{i.source === "correo" ? " · desde tu correo" : ""}</span>
+                        </span>
+                        <span className="hf-mov-amt">−{money.format(i.amount)}</span>
+                      </button>
+                      <button type="button" className="hf-del" onClick={() => onDelete(i)} aria-label={`Eliminar ${i.description}`}>×</button>
                     </div>
-                    <span className="hf-mov-amt">−{money.format(i.amount)}</span>
-                    <button type="button" className="hf-del" onClick={() => onDelete(i)} aria-label={`Eliminar ${i.description}`}>×</button>
+                    {open && onUpdate && (
+                      <div className="hf-movs-edit">
+                        <p className="hf-label">¿Qué tipo de hormiga es?</p>
+                        <div className="hf-movs-cats" role="group" aria-label="Tipo de gasto hormiga">
+                          {ANT_KINDS.map((k) => (
+                            <button key={k.key} type="button" aria-pressed={antKindOf(i) === k.key}
+                              className={`hf-movs-cat${antKindOf(i) === k.key ? " hf-movs-cat--on" : ""}`}
+                              onClick={() => { onUpdate(i.id, { antKind: k.key }); setOpenId(null); }}>
+                              <span aria-hidden="true">{k.emoji}</span> {k.label}
+                            </button>
+                          ))}
+                        </div>
+                        {budgetCats.length > 0 && (
+                          <>
+                            <p className="hf-label">No es hormiga, es de…</p>
+                            <div className="hf-movs-cats" role="group" aria-label="Categoría">
+                              {budgetCats.map((c) => (
+                                <button key={c.key} type="button" className="hf-movs-cat" onClick={() => notAnt(i, c.key)}>
+                                  <span aria-hidden="true">{c.emoji}</span> {c.label}
+                                </button>
+                              ))}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
                   </li>
                 );
               })}
             </ul>
+            {sortedItems.length > 6 && (
+              <button type="button" className="hf-link hf-movs-more" onClick={() => setShowAll((v) => !v)}>
+                {showAll ? "Ver menos" : `Ver los ${sortedItems.length}`}
+              </button>
+            )}
           </div>
         </>
       )}
