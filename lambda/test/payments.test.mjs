@@ -274,3 +274,19 @@ test("código beta: una vez por persona y con tope total de usos", async () => {
   assert.match(JSON.parse(full.body).error, /máximo/);
   assert.equal(get("b3")?.userPlan, undefined);
 });
+
+test("código de alumna ESTUDIANTEINCUB ya no da plan, aunque esté en BETA_CODES", async () => {
+  account("u9", "alumna@gmail.com");
+  const r = await call(asUser("activate-beta", "u9", "alumna@gmail.com", { code: "ESTUDIANTEINCUB" }));
+  assert.equal(r.status, 400);
+  assert.match(r.body.error, /mismo correo/);
+  assert.equal(get("u9").userPlan, undefined);
+});
+
+test("alumna que pagó la Ruta antes de tener cuenta recibe el plan CEO al entrar", async () => {
+  await call(hotmart("PURCHASE_APPROVED", { email: "nueva@gmail.com", offer: "yek1einx", txn: "HPRN" }));
+  account("u10", "nueva@gmail.com");
+  const r = await call(asUser("check-pending-hotmart", "u10", "nueva@gmail.com"));
+  assert.equal(r.status, 200);
+  assert.equal(get("u10").userPlan.S, "ceo");
+});

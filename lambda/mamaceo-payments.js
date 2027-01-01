@@ -52,6 +52,13 @@ let BETA_CODES = [
 try { if (process.env.BETA_CODES) BETA_CODES = JSON.parse(process.env.BETA_CODES); } catch {}
 const BETA_MAX_USES = Number(process.env.BETA_MAX_USES) > 0 ? Number(process.env.BETA_MAX_USES) : 50;
 const BETA_PLAN = "premium";
+
+// Código de alumna de la Ruta UMP, retirado en enero de 2027: el plan CEO de
+// alumna llega solo con los pagos de la Ruta en Hotmart (RUTA_UMP_OFFERS en
+// _shared/hotmart.mjs), así que vence si la alumna deja de pagar. El código ya
+// no da plan aunque siga en BETA_CODES. Quien ya lo usó conserva su tiempo.
+const RETIRED_BETA_HASHES = ["2cbab18df451e78c44cb4e4ed8cd5094490268b99f0cea9bf28fc5421c31b3e8"];
+const RUTA_CODE_MESSAGE = "Tu plan CEO de alumna de la Ruta UMP ya no necesita código: se activa solo cuando entras a Mamá CEO con el mismo correo con el que pagaste la Ruta.";
 const BETA_ATTEMPTS_PER_DAY = 20;
 
 function hashBetaCode(str) {
@@ -376,6 +383,8 @@ export const handler = async (event) => {
     const code = String(body.code || "").trim().toUpperCase();
     if (!code) return respond(400, { error: "Falta el código" }, event, METHODS);
     const entered = hashBetaCode(code);
+    if (RETIRED_BETA_HASHES.includes(entered))
+      return respond(400, { error: RUTA_CODE_MESSAGE }, event, METHODS);
     const match = BETA_CODES.find((c) => c.hash === entered);
     if (!match)
       return respond(400, { error: "Código incorrecto. Verifica que lo escribiste exactamente como te lo enviaron." }, event, METHODS);

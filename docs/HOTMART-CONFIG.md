@@ -108,6 +108,10 @@ Para que funcione hay que hacer dos cosas a mano:
    la misma URL de `mamaceo-payments` que ya usan los planes de Mamá CEO, con
    los eventos de compra aprobada, completa, reembolso y contracargo.
 
+El código de alumna `ESTUDIANTEINCUB` quedó retirado: ya no da plan aunque
+siga en `BETA_CODES`, para que una alumna que cancela la Ruta no se quede con
+Mamá CEO. Quien ya lo usó conserva el tiempo que le quedaba.
+
 Si la alumna aún no tiene cuenta en Mamá CEO, el plan queda pendiente y se
 aplica cuando se registre con el mismo correo con el que pagó la Ruta. Si deja
 de pagar, el plan vence solo; si pide reembolso, se quita de inmediato.
