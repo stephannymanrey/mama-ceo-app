@@ -28,6 +28,20 @@ export const NOTE_EVENTS = [
 
 export const MONTHLY_DAYS = 35;  // un mes + margen para que la renovación llegue
 export const ANNUAL_DAYS = 370;  // un año + margen
+export const SEMESTER_DAYS = 185; // seis meses + margen
+
+/**
+ * La Ruta UMP incluye Mamá CEO en el plan CEO mientras la alumna esté activa.
+ * Estas son las ofertas de la Ruta en Hotmart (producto G96336279V) y cuántos
+ * días da cada pago. Cada renovación extiende el acceso; si la alumna deja de
+ * pagar, el plan CEO vence solo, igual que cualquier suscripción.
+ * HOTMART_OFFER_MAP, si trae el mismo código, manda sobre esta lista.
+ */
+export const RUTA_UMP_OFFERS = {
+  bqn715ih: MONTHLY_DAYS,  // Ruta mensual
+  eqgkdi2m: SEMESTER_DAYS, // Ruta semestral
+  yek1einx: ANNUAL_DAYS,   // Ruta anual
+};
 
 /** Compara el hottok sin filtrar tiempos. Sin HOTMART_HOTTOK configurado → siempre falso (cerrado). */
 export function verifyHottok(received, expected) {
@@ -95,8 +109,13 @@ const VALID_PLANS = ["mama", "emprendedora", "ceo"];
 export function planForOffer(offerCode, offerMap, annualOffers) {
   if (!offerCode) return null;
   const plan = offerMap[offerCode];
-  if (!VALID_PLANS.includes(plan)) return null;
-  return { plan, days: annualOffers.includes(offerCode) ? ANNUAL_DAYS : MONTHLY_DAYS };
+  if (VALID_PLANS.includes(plan)) {
+    return { plan, days: annualOffers.includes(offerCode) ? ANNUAL_DAYS : MONTHLY_DAYS };
+  }
+  if (plan === undefined && Object.prototype.hasOwnProperty.call(RUTA_UMP_OFFERS, offerCode)) {
+    return { plan: "ceo", days: RUTA_UMP_OFFERS[offerCode] };
+  }
+  return null;
 }
 
 /** Nuevo vencimiento: desde hoy, o desde el vencimiento actual si todavía no vence. Nunca acorta. */

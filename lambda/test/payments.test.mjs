@@ -75,6 +75,25 @@ test("compra mensual aprobada → plan por 35 días", async () => {
   assert.ok(Math.abs(exp - (Date.now() + 35 * DAY)) < 5000);
 });
 
+// ── La Ruta UMP incluye el plan CEO mientras la alumna esté activa ──
+test("pago de la Ruta UMP da plan CEO: mensual 35, semestral 185 y anual 370 días", async () => {
+  for (const [offer, days, id] of [["bqn715ih", 35, "r1"], ["eqgkdi2m", 185, "r2"], ["yek1einx", 370, "r3"]]) {
+    account(id, `${id}@gmail.com`);
+    const r = await call(hotmart("PURCHASE_APPROVED", { email: `${id}@gmail.com`, offer, txn: "HPR" + id }));
+    assert.equal(r.status, 200);
+    assert.equal(get(id).userPlan.S, "ceo");
+    const exp = Number(get(id).premiumExpiresAt.N);
+    assert.ok(Math.abs(exp - (Date.now() + days * DAY)) < 5000, `${offer} → ${days} días`);
+  }
+});
+
+test("renovación de la Ruta UMP extiende el plan CEO desde el vencimiento", async () => {
+  const future = Date.now() + 10 * DAY;
+  account("u1", "clienta@gmail.com", { userPlan: S("ceo"), premiumExpiresAt: N(future) });
+  await call(hotmart("PURCHASE_APPROVED", { offer: "bqn715ih", txn: "HPR9" }));
+  assert.ok(Math.abs(Number(get("u1").premiumExpiresAt.N) - (future + 35 * DAY)) < 5000);
+});
+
 test("compra anual → 370 días; acepta también el payload con offer plano", async () => {
   account("u1", "clienta@gmail.com");
   await call(hotmart("PURCHASE_APPROVED", { offer: "anual2", shape: "v1" }));

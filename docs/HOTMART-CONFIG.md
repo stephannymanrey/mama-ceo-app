@@ -88,6 +88,30 @@ Reglas nuevas:
 - **Tope total de usos por código**: 50 por defecto (variable `BETA_MAX_USES`). Para que un código tenga su propio tope, agrégale `"maxUses": 30` en `BETA_CODES`.
 - Siguen teniendo su fecha de vencimiento (`expiry`) y los días que dan (`days`).
 
+## 4b. La Ruta UMP incluye el plan CEO
+
+Desde enero de 2027, cada pago de la Ruta UMP (producto `G96336279V`) da el
+plan CEO de Mamá CEO mientras la alumna esté activa. Las ofertas ya están en el
+código (`RUTA_UMP_OFFERS` en `lambda/_shared/hotmart.mjs`), así que no hay que
+agregarlas a `HOTMART_OFFER_MAP`:
+
+| Oferta de la Ruta | Código | Días de plan CEO por pago |
+|---|---|---|
+| Mensual | `bqn715ih` | 35 |
+| Semestral | `eqgkdi2m` | 185 |
+| Anual | `yek1einx` | 370 |
+
+Para que funcione hay que hacer dos cosas a mano:
+
+1. Subir de nuevo la Lambda `mamaceo-payments` (zip con `index.mjs` + `_shared/`).
+2. En Hotmart, en el producto de la Ruta UMP, agregar el webhook (postback) con
+   la misma URL de `mamaceo-payments` que ya usan los planes de Mamá CEO, con
+   los eventos de compra aprobada, completa, reembolso y contracargo.
+
+Si la alumna aún no tiene cuenta en Mamá CEO, el plan queda pendiente y se
+aplica cuando se registre con el mismo correo con el que pagó la Ruta. Si deja
+de pagar, el plan vence solo; si pide reembolso, se quita de inmediato.
+
 ## 5. Solo Hotmart
 
 Todos los pagos entran por Hotmart. El código de PayPal y de Mercado Pago se eliminó (app y Lambda de pagos). Antes, abrir `?mp_result=approved&mp_plan=ceo` en el navegador activaba un plan; eso ya no existe.
