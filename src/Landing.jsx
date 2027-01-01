@@ -226,7 +226,7 @@ export default function Landing({ onLogin, onSignup, onTerminos, onPrivacidad, p
             </div>
             <div className="lstat-divider" />
             <div className="lstat-item">
-              <span className="lstat-num">3</span>
+              <span className="lstat-num">2</span>
               <span className="lstat-label">planes para cada etapa</span>
             </div>
             <div className="lstat-divider" />
@@ -237,6 +237,14 @@ export default function Landing({ onLogin, onSignup, onTerminos, onPrivacidad, p
           </div>
         </div>
       </div>
+
+      {/* ── VIDEO: POR QUÉ EXISTE ── */}
+      <section className="landing-section">
+        <div className="landing-container">
+          <h2 className="landing-h2">Por qué existe Mamá CEO</h2>
+          <video src="/videos/mama-ceo.mp4" autoPlay muted loop playsInline controls preload="metadata" aria-label="Video: por qué existe Mamá CEO" style={{width:"100%",maxWidth:"520px",aspectRatio:"1 / 1",borderRadius:"24px",display:"block",margin:"0 auto",boxShadow:"0 10px 30px rgba(0,0,0,0.12)"}} />
+        </div>
+      </section>
 
       {/* ── PARA QUIÉN ── */}
       <section className="landing-section landing-forwhom">
