@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import Logo from "./Logo";
 import "./Landing.css";
+import "./Landing2027.css";
 import { trackEvent } from "./analytics";
 import { PLAN_BENEFITS, PUBLIC_PLAN_IDS } from "./data/planBenefits";
 
@@ -153,61 +154,13 @@ export default function Landing({ onLogin, onSignup, onTerminos, onPrivacidad, p
           <p className="landing-hero-trust">🌸 7 días gratis · sin tarjeta · 🛡️ Garantía de 7 días al pagar · Cancela cuando quieras</p>
         </div>
 
-        {/* VISUAL HERO
-            Cuando tengas una captura real del dashboard, reemplaza todo el bloque
-            .lhv-mockup por:
-              <img src="./screenshot-hero.png" alt="Dashboard Mamá CEO" className="lhv-screenshot" />
-            y guarda la imagen en public/screenshot-hero.png
-        */}
-        <div className="landing-hero-visual">
-          {!imgError ? (
-            <img
-              src="./screenshot-hero.png"
-              alt="Dashboard Mamá CEO"
-              className="lhv-screenshot"
-              onError={() => setImgError(true)}
-            />
-          ) : (
-            <div className="lhv-mockup">
-              <div className="lhv-phone-bar">
-                <span className="lhv-dot pink" />
-                <span className="lhv-dot yellow" />
-                <span className="lhv-dot green" />
-                <span className="lhv-phone-title">Mamá CEO</span>
-              </div>
-
-              <div className="lhv-section-label">🏠 Mi hogar</div>
-              <div className="lhv-tasks">
-                <div className="lhv-task done">✓ Pagar servicios del mes</div>
-                <div className="lhv-task done">✓ Cita pediatra — martes 10am</div>
-                <div className="lhv-task">○ Lista de mercado semanal</div>
-                <div className="lhv-task">○ Uniforme escolar de Samuel</div>
-              </div>
-
-              <div className="lhv-section-label" style={{ marginTop: 10 }}>💰 Mi negocio</div>
-              <div className="lhv-stats">
-                <div className="lhv-stat">
-                  <span className="lhv-stat-ico">💰</span>
-                  <div>
-                    <div className="lhv-stat-label">Ventas este mes</div>
-                    <div className="lhv-stat-val">$4.200.000</div>
-                  </div>
-                </div>
-                <div className="lhv-stat">
-                  <span className="lhv-stat-ico">🤝</span>
-                  <div>
-                    <div className="lhv-stat-label">Clientes activos</div>
-                    <div className="lhv-stat-val">12</div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="lhv-pareto">
-                <span className="lhv-pareto-ico">✨</span>
-                <span>Todo en un solo lugar — sin apps dispersas</span>
-              </div>
-            </div>
-          )}
+        <div className="m27-hero-visual" aria-hidden="true">
+          <div className="m27-phone m27-phone--hero">
+            <div className="m27-isla" />
+            <video src={`${import.meta.env.BASE_URL}videos/mockups/hogar.mp4#t=0.1`} autoPlay muted loop playsInline preload="auto" />
+          </div>
+          <div className="m27-flota m27-flota--a"><b>Movimiento nuevo</b><span>Llegó solo desde el correo del banco</span></div>
+          <div className="m27-flota m27-flota--b"><b>Abi</b><span>Tu semana ya está organizada</span></div>
         </div>
       </section>
 
@@ -242,7 +195,7 @@ export default function Landing({ onLogin, onSignup, onTerminos, onPrivacidad, p
       <section className="landing-section">
         <div className="landing-container">
           <h2 className="landing-h2">Por qué existe Mamá CEO</h2>
-          <video src="/videos/mama-ceo.mp4" autoPlay muted loop playsInline controls preload="metadata" aria-label="Video: por qué existe Mamá CEO" style={{width:"100%",maxWidth:"520px",aspectRatio:"1 / 1",borderRadius:"24px",display:"block",margin:"0 auto",boxShadow:"0 10px 30px rgba(0,0,0,0.12)"}} />
+          <video src={`${import.meta.env.BASE_URL}videos/mama-ceo.mp4`} autoPlay muted loop playsInline controls preload="metadata" aria-label="Video: por qué existe Mamá CEO" style={{width:"100%",maxWidth:"520px",aspectRatio:"1 / 1",borderRadius:"24px",display:"block",margin:"0 auto",boxShadow:"0 10px 30px rgba(0,0,0,0.12)"}} />
         </div>
       </section>
 
@@ -313,32 +266,82 @@ export default function Landing({ onLogin, onSignup, onTerminos, onPrivacidad, p
         </div>
       </section>
 
-      {/* ── MOCKUPS ── */}
-      <section className="landing-section landing-mockups">
+      {/* ── ASÍ SE VE POR DENTRO ── */}
+      <section className="landing-section m27-dentro">
         <div className="landing-container">
           <h2 className="landing-h2">Así se ve por dentro</h2>
-          <p className="landing-section-sub">Lo que vas a usar todos los días, en vivo.</p>
-          <div className="lmk-grid">
+          <p className="landing-section-sub">Grabaciones reales de la app, tal como la vas a usar.</p>
+          <div className="m27-dentro-grid">
             {[
-              { src: "/videos/mockups/ideas.mp4", title: "✍️ Guiones con IA en Studio", desc: "Escribe el tema, elige la plataforma y la IA te arma el guión completo — o pégalo y úsalo como teleprompter." },
-              { src: "/videos/mockups/hogar.mp4", title: "🏠 Tu día, de un vistazo", desc: "Agenda, menú del día y pagos próximos — todo tu hogar organizado en una sola pantalla." },
-              { src: "/videos/mockups/finanzas-hogar.mp4", title: "💳 Finanzas de tu hogar", desc: "Ingresos, gastos y deudas del hogar, separados del negocio y siempre claros." },
-            ].map((m, i) => (
-              <div key={i} className="lmk-card">
-                <video
-                  src={m.src}
-                  loop
-                  muted
-                  playsInline
-                  preload="auto"
-                  className="lmk-video"
-                  onLoadedData={(e) => { if (e.currentTarget.currentTime === 0) e.currentTarget.currentTime = 0.1; }}
-                  onMouseEnter={(e) => e.currentTarget.play()}
-                  onMouseLeave={(e) => { e.currentTarget.pause(); e.currentTarget.currentTime = 0.1; }}
-                  onClick={(e) => { e.currentTarget.paused ? e.currentTarget.play() : e.currentTarget.pause(); }}
-                />
+              { src: "ideas.mp4", title: "Guiones con IA en Studio", desc: "Escribe el tema, elige la plataforma y la IA te arma el guion, o pégalo y úsalo como teleprompter." },
+              { src: "hogar.mp4", title: "Tu día, de un vistazo", desc: "Agenda, menú del día y pagos próximos, todo tu hogar en una sola pantalla." },
+              { src: "finanzas-hogar.mp4", title: "Finanzas de tu hogar", desc: "Ingresos, gastos y deudas del hogar, separados del negocio y siempre claros." },
+              { src: "finanzas.mp4", title: "Finanzas de tu negocio", desc: "Lo que entra y sale de tu negocio, tu meta de ventas y tu ganancia real." },
+            ].map((m) => (
+              <div key={m.src} className="m27-dentro-item">
+                <div className="m27-phone">
+                  <div className="m27-isla" />
+                  <video src={`${import.meta.env.BASE_URL}videos/mockups/${m.src}#t=0.1`} autoPlay muted loop playsInline preload="auto" />
+                </div>
                 <h3>{m.title}</h3>
                 <p>{m.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── MOVIMIENTOS QUE LLEGAN SOLOS ── */}
+      <section className="landing-section m27-correo">
+        <div className="landing-container m27-correo-grid">
+          <div className="m27-correo-texto">
+            <p className="m27-etq">Finanzas en automático</p>
+            <h2 className="landing-h2">Tus movimientos llegan solos desde el correo del banco</h2>
+            <p>Ya no tienes que escribir cada ingreso y cada gasto. Configuras una vez que tu Gmail reenvíe los correos de tu banco a tu dirección personal de Mamá CEO, y la app lee cada correo y registra el movimiento por ti.</p>
+            <ol className="m27-pasos">
+              <li><b>Tu banco te escribe</b> como siempre, cada vez que compras o recibes un pago.</li>
+              <li><b>Tu Gmail lo reenvía</b> a tu dirección de Mamá CEO con un filtro que configuras una sola vez.</li>
+              <li><b>Mamá CEO lo registra</b> con su monto, fecha y categoría. Si el correo viene de un banco que marcaste como tuyo, se agrega solo; si no, te queda por revisar.</li>
+            </ol>
+          </div>
+          <div className="m27-flujo" aria-hidden="true">
+            <div className="m27-mail">
+              <div className="m27-mail-cab"><span className="m27-g">M</span><b>Tu banco</b><small>ahora</small></div>
+              <p className="m27-mail-asunto">Compra aprobada en supermercado</p>
+              <p className="m27-mail-monto">$45.000</p>
+            </div>
+            <div className="m27-flecha"><span>Reenvío automático</span></div>
+            <div className="m27-mov">
+              <p className="m27-mov-t">Mis finanzas · Hogar</p>
+              <div className="m27-mov-fila"><span className="m27-mov-cat">Mercado</span><b>-$45.000</b></div>
+              <p className="m27-mov-ok">Agregado solo</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── HERRAMIENTAS ── */}
+      <section className="landing-section m27-herr">
+        <div className="landing-container">
+          <h2 className="landing-h2">Herramientas dentro de Mamá CEO</h2>
+          <p className="landing-section-sub">Todo lo que ya trae la app, en el mismo lugar.</p>
+          <div className="m27-herr-grid">
+            {[
+              { t: "Studio con IA", d: "Guiones, hooks, ideas, lead magnets y lanzamientos.", p: "CEO" },
+              { t: "Teleprompter", d: "Graba tus guiones sin que se te olviden.", p: "CEO" },
+              { t: "ReelCut", d: "Corta silencios y saca tus mejores reels.", p: "CEO" },
+              { t: "Cotizaciones en PDF", d: "Con tu logo y tu catálogo de servicios.", p: "CEO" },
+              { t: "Temporizador de foco", d: "Pomodoro para trabajar por bloques.", p: "Todos" },
+              { t: "Calendario", d: "Citas y compromisos de toda la familia.", p: "Todos" },
+              { t: "Calculadora y reinversión", d: "Cuánto reinvertir de lo que ganas.", p: "Todos" },
+              { t: "Recordatorio diario", d: "Tus citas y tareas en el celular.", p: "Todos" },
+              { t: "Vision Board 2027", d: "Tu mapa de sueños del año.", p: "Todos" },
+              { t: "UMP Business Plan", d: "Tu plan de negocio, guiado paso a paso.", p: "Todos" },
+            ].map((h) => (
+              <div key={h.t} className="m27-herr-card">
+                <span className={`m27-herr-plan ${h.p === "CEO" ? "ceo" : ""}`}>{h.p === "CEO" ? "Plan CEO" : "Todos los planes"}</span>
+                <b>{h.t}</b>
+                <p>{h.d}</p>
               </div>
             ))}
           </div>
@@ -481,25 +484,6 @@ export default function Landing({ onLogin, onSignup, onTerminos, onPrivacidad, p
         </div>
       </section>
 
-      {/* ── INVITACIÓN A ASESORÍA DE CONFIGURACIÓN ── */}
-      <section className="landing-section landing-consultoria">
-        <div className="landing-container">
-          <div className="landing-consultoria-card">
-            <span className="lcons-ico" aria-hidden="true">🗓️</span>
-            <div className="lcons-text">
-              <h2>¿Prefieres que te ayudemos a configurarla?</h2>
-              <p>Agenda una asesoría conmigo y dejamos tu cuenta lista para tu negocio — tus clientas, tus finanzas y tu contenido — desde el primer día.</p>
-            </div>
-            <a
-              className="lbtn-outline lcons-btn"
-              href="/consultoria"
-              onClick={() => trackEvent("cta_click", { location: "consultoria_banner" })}
-            >
-              Agendar mi asesoría →
-            </a>
-          </div>
-        </div>
-      </section>
 
       {/* ── FAQ ── */}
       <section className="landing-section landing-faq">

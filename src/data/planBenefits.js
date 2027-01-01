@@ -40,7 +40,7 @@ export const PLAN_BENEFITS = {
       "Recordatorios push de citas y tareas",
       "Temporizador Pomodoro para trabajar enfocada",
       "Exporta tus movimientos en CSV",
-      "Mini apps gratis: Vision Board 2027 y UMP Business Plan",
+      "Herramientas: temporizador, calendario, calculadora, Vision Board y Business Plan",
     ],
   },
   emprendedora: {

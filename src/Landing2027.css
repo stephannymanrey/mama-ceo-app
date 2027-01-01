@@ -1,0 +1,147 @@
+/* Rediseño 2027 de la landing de Mamá CEO — colores de la app (papaya, dorado, verde, tinta) */
+
+.landing-hero {
+  background:
+    radial-gradient(circle at 90% 10%, #fde3d1 0, transparent 40%),
+    radial-gradient(circle at 5% 90%, var(--l-gold-light) 0, transparent 40%);
+  max-width: none;
+  padding-left: max(20px, calc((100% - 1100px) / 2));
+  padding-right: max(20px, calc((100% - 1100px) / 2));
+}
+
+/* Teléfono con grabaciones reales de la app */
+.m27-phone {
+  position: relative;
+  width: 250px;
+  aspect-ratio: 9 / 16.6;
+  border-radius: 38px;
+  padding: 9px;
+  background: #1f1c24;
+  box-shadow: 0 28px 60px rgba(58, 55, 66, 0.25), inset 0 0 0 2px #3a3742;
+  margin: 0 auto;
+}
+.m27-phone video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 30px;
+  background: #fffaf6;
+  display: block;
+}
+.m27-isla {
+  position: absolute;
+  top: 17px;
+  left: 50%;
+  width: 72px;
+  height: 20px;
+  border-radius: 20px;
+  background: #0d0c10;
+  transform: translateX(-50%);
+  z-index: 2;
+}
+.m27-hero-visual {
+  position: relative;
+  flex: 0 0 auto;
+  width: 360px;
+  display: flex;
+  justify-content: center;
+}
+.m27-phone--hero { width: 270px; }
+.m27-flota {
+  position: absolute;
+  background: #fff;
+  border-radius: 16px;
+  padding: 10px 14px;
+  box-shadow: 0 14px 30px rgba(58, 55, 66, 0.16);
+  font-size: 12.5px;
+  max-width: 190px;
+  animation: m27-flotar 5s ease-in-out infinite;
+}
+.m27-flota b { display: block; font-family: 'Poppins', sans-serif; color: var(--l-brand-dark); }
+.m27-flota span { color: #555; }
+.m27-flota--a { left: -10px; top: 18%; }
+.m27-flota--b { right: -14px; bottom: 16%; animation-delay: 1.2s; }
+@keyframes m27-flotar { 50% { transform: translateY(-8px); } }
+
+/* Así se ve por dentro */
+.m27-dentro { background: #fff; }
+.m27-dentro-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 34px;
+  margin-top: 36px;
+}
+.m27-dentro-item { text-align: center; }
+.m27-dentro-item .m27-phone { width: 220px; margin-bottom: 18px; }
+.m27-dentro-item h3 { font-size: 17px; margin: 0 0 6px; }
+.m27-dentro-item p { font-size: 14.5px; line-height: 1.55; color: #555; margin: 0 auto; max-width: 260px; }
+
+/* Movimientos que llegan solos */
+.m27-correo { background: linear-gradient(180deg, var(--l-bg) 0%, #fdf0e5 100%); }
+.m27-correo-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 48px; align-items: center; }
+.m27-etq { font: 700 13px 'Poppins', sans-serif; color: var(--l-brand-dark); margin: 0 0 8px; }
+.m27-correo-texto .landing-h2 { text-align: left; }
+.m27-correo-texto > p { font-size: 16px; line-height: 1.65; color: #444; }
+.m27-pasos { padding-left: 20px; display: grid; gap: 12px; font-size: 15.5px; line-height: 1.55; color: #444; }
+.m27-pasos b { color: var(--l-text); }
+.m27-flujo { display: grid; gap: 14px; justify-items: center; }
+.m27-mail, .m27-mov {
+  width: 100%;
+  max-width: 340px;
+  background: #fff;
+  border-radius: 18px;
+  padding: 16px 18px;
+  box-shadow: 0 16px 36px rgba(58, 55, 66, 0.12);
+}
+.m27-mail { animation: m27-entra 6s ease-in-out infinite; }
+.m27-mail-cab { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.m27-mail-cab small { margin-left: auto; color: #999; }
+.m27-g { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: #ea4335; color: #fff; font: 800 14px 'Poppins', sans-serif; }
+.m27-mail-asunto { margin: 10px 0 2px; font-weight: 600; font-size: 14px; }
+.m27-mail-monto { margin: 0; font: 800 22px 'Poppins', sans-serif; }
+.m27-flecha { position: relative; width: 2px; height: 56px; background: repeating-linear-gradient(180deg, var(--l-brand) 0 6px, transparent 6px 12px); }
+.m27-flecha span { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); white-space: nowrap; font: 600 12px 'Poppins', sans-serif; color: var(--l-brand-dark); background: #fff; padding: 4px 10px; border-radius: 12px; }
+.m27-mov { animation: m27-aparece 6s ease-in-out infinite; }
+.m27-mov-t { margin: 0 0 10px; font: 700 13px 'Poppins', sans-serif; color: #777; }
+.m27-mov-fila { display: flex; justify-content: space-between; align-items: center; }
+.m27-mov-cat { background: var(--l-gold-light); color: #8a6a1e; font-weight: 700; font-size: 13px; padding: 5px 12px; border-radius: 12px; }
+.m27-mov-fila b { font: 800 18px 'Poppins', sans-serif; color: #c0513a; }
+.m27-mov-ok { margin: 10px 0 0; font-size: 12.5px; font-weight: 700; color: #5FA777; }
+@keyframes m27-entra { 0%, 100% { transform: translateY(0); } 10% { transform: translateY(-6px); } }
+@keyframes m27-aparece { 0%, 35% { opacity: 0.25; transform: scale(0.97); } 50%, 100% { opacity: 1; transform: scale(1); } }
+
+/* Herramientas */
+.m27-herr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-top: 32px; }
+.m27-herr-card { background: #fff; border: 1px solid var(--l-border); border-radius: 18px; padding: 16px; text-align: left; }
+.m27-herr-card b { display: block; font-family: 'Poppins', sans-serif; font-size: 15.5px; margin: 8px 0 4px; }
+.m27-herr-card p { margin: 0; font-size: 13.5px; color: #666; line-height: 1.5; }
+.m27-herr-plan { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 10px; background: #e3f0e7; color: #3f7f56; }
+.m27-herr-plan.ceo { background: #fde3d1; color: var(--l-brand-dark); }
+
+/* Pie de página rediseñado */
+.landing-footer { background: #3A3742; color: #f3ece6; }
+.landing-footer a, .landing-footer button { color: #f6d7c3 !important; }
+.landing-footer p { color: #e9dfd8; }
+
+@media (prefers-reduced-motion: reduce) {
+  .m27-flota, .m27-mail, .m27-mov { animation: none; }
+}
+
+/* Todo centrado en el celular */
+@media (max-width: 900px) {
+  .landing-hero { flex-direction: column; text-align: center; }
+  .landing-hero-sub { margin-left: auto; margin-right: auto; }
+  .landing-hero-ctas { justify-content: center; align-items: center; }
+  .m27-hero-visual { width: 100%; }
+  .m27-correo-grid { grid-template-columns: 1fr; text-align: center; }
+  .m27-correo-texto .landing-h2 { text-align: center; }
+  .m27-pasos { text-align: left; max-width: 480px; margin: 0 auto; }
+}
+@media (max-width: 600px) {
+  .landing-section, .landing-container { text-align: center; }
+  .landing-hero-ctas { align-items: center; }
+  .m27-flota--a { left: 0; }
+  .m27-flota--b { right: 0; }
+  .m27-herr-card { text-align: center; }
+  .landing-footer-inner { text-align: center; }
+}
