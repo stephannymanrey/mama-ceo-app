@@ -145,3 +145,18 @@
   .m27-herr-card { text-align: center; }
   .landing-footer-inner { text-align: center; }
 }
+
+/* Capturas reales dentro del celular */
+.m27-captura { position: absolute; inset: 9px; overflow: hidden; background: #fffaf4; border-radius: 30px; z-index: 0; display: flex; flex-direction: column; }
+.m27-barra { display: flex; justify-content: space-between; align-items: center; padding: 12px 22px 6px; font: 600 12px/1 Inter, system-ui, sans-serif; color: #1a1a1a; flex-shrink: 0; }
+.m27-bat { width: 20px; height: 10px; border: 1.5px solid #1a1a1a; border-radius: 3px; position: relative; }
+.m27-bat::after { content: ""; position: absolute; inset: 1.5px 5px 1.5px 1.5px; background: #1a1a1a; border-radius: 1px; }
+.m27-captura img { display: block; width: 100%; height: auto; }
+.m27-fuertes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 600px) { .m27-fuertes { grid-template-columns: 1fr; } }
+.m27-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; text-align: left; }
+.m27-grupo { background: #fff; border-radius: 20px; padding: 20px 22px; box-shadow: 0 8px 24px rgba(58, 55, 66, 0.08); }
+.m27-grupo-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.m27-grupo-cab b { font-size: 17px; }
+.m27-grupo ul { margin: 0; padding-left: 18px; }
+.m27-grupo li { margin: 6px 0; font-size: 14.5px; line-height: 1.4; color: #4a4652; }

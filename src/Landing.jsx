@@ -157,7 +157,7 @@ export default function Landing({ onLogin, onSignup, onTerminos, onPrivacidad, p
         <div className="m27-hero-visual" aria-hidden="true">
           <div className="m27-phone m27-phone--hero">
             <div className="m27-isla" />
-            <video src={`${import.meta.env.BASE_URL}videos/mockups/hogar.mp4#t=0.1`} autoPlay muted loop playsInline preload="auto" />
+            <div className="m27-captura"><div className="m27-barra"><span>9:41</span><span className="m27-bat" /></div><img src={`${import.meta.env.BASE_URL}landing/real/app-inicio.jpg`} alt="Inicio de Mamá CEO App" /></div>
           </div>
           <div className="m27-flota m27-flota--a"><b>Movimiento nuevo</b><span>Llegó solo desde el correo del banco</span></div>
           <div className="m27-flota m27-flota--b"><b>Abi</b><span>Tu semana ya está organizada</span></div>
@@ -169,8 +169,8 @@ export default function Landing({ onLogin, onSignup, onTerminos, onPrivacidad, p
         <div className="landing-container">
           <div className="landing-stats-inner">
             <div className="lstat-item">
-              <span className="lstat-num">7</span>
-              <span className="lstat-label">herramientas en 1 app</span>
+              <span className="lstat-num">1</span>
+              <span className="lstat-label">app para tu hogar y tu negocio</span>
             </div>
             <div className="lstat-divider" />
             <div className="lstat-item">
@@ -228,40 +228,19 @@ export default function Landing({ onLogin, onSignup, onTerminos, onPrivacidad, p
           <h2 className="landing-h2">Todo lo que necesitas, en un solo lugar</h2>
           <p className="landing-section-sub">Diseñado especialmente para la mamá emprendedora: sin complejidad, sin apps dispersas.</p>
 
-          <div className="landing-feat-block">
-            <div className="landing-feat-label">Para tu hogar 🏠</div>
-            <div className="landing-feat-grid">
-              {[
-                { icon: "🛒", title: "Todo el hogar organizado", desc: "Lista de compras, tareas del hogar, presupuesto familiar y recordatorios — todo en un panel claro para que no se te escape nada." },
-                { icon: "📅", title: "Calendario familiar", desc: "Citas médicas, actividades de tus hijos, compromisos del hogar — organizados en un solo lugar para toda la familia." },
-                { icon: "🌿", title: "Tu bienestar", desc: "Check-in emocional diario, temporizador Pomodoro y seguimiento de tus metas personales. Porque tú también importas." },
-                { icon: "🔔", title: "Recordatorios que sí llegan", desc: "Notificaciones push a la hora que elijas, con tus citas y tareas de hoy — en el celular, la tablet o el computador, con o sin la app abierta." },
-              ].map((f, i) => (
-                <div key={i} className="landing-feat-card">
-                  <span className="landing-feat-icon">{f.icon}</span>
-                  <h3>{f.title}</h3>
-                  <p>{f.desc}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="landing-feat-block">
-            <div className="landing-feat-label">Y también para tu negocio 💼</div>
-            <div className="landing-feat-grid">
-              {[
-                { icon: "💰", title: "Finanzas claras", desc: "Registra ingresos y gastos, sigue tus metas de venta y entiende el flujo de tu negocio de un vistazo." },
-                { icon: "🤝", title: "Seguimiento de Clientas IA", desc: "Organiza tus leads de frío a cerrado y deja que la IA te sugiera el mensaje exacto de WhatsApp para retomar cada conversación." },
-                { icon: "✍️", title: "Studio de contenido IA", desc: "Guiones con IA, teleprompter para grabarlos, y ReelCut para cortar silencios y sacar tus mejores Reels — todo el proceso, de la idea al video listo para publicar." },
-                { icon: "🧾", title: "Cotizaciones profesionales", desc: "Sube tu logo, guarda tu catálogo de servicios con precios, y arma una cotización en PDF lista para enviar en menos de 2 minutos." },
-              ].map((f, i) => (
-                <div key={i} className="landing-feat-card">
-                  <span className="landing-feat-icon">{f.icon}</span>
-                  <h3>{f.title}</h3>
-                  <p>{f.desc}</p>
-                </div>
-              ))}
-            </div>
+          <div className="landing-feat-grid m27-fuertes">
+            {[
+              { icon: "💰", title: "Finanzas claras de tu negocio", desc: "Lo que entra, lo que sale y tu ganancia real del mes, con tu meta de ventas a la vista." },
+              { icon: "🏠", title: "Las cuentas de la casa, aparte", desc: "Presupuesto del hogar, pagos fijos y deudas, sin mezclarlos con el negocio. Dicta tus gastos a Abi y descubre tus gastos hormiga." },
+              { icon: "📅", title: "Tu día en una sola pantalla", desc: "Agenda, tareas del hogar y del negocio, menú del día y actividades de tus hijos, para que nada dependa de tu memoria." },
+              { icon: "✍️", title: "Contenido que vende", desc: "Studio con IA para tus guiones, teleprompter para grabarlos y ReelCut para sacar tus reels." },
+            ].map((f, i) => (
+              <div key={i} className="landing-feat-card">
+                <span className="landing-feat-icon">{f.icon}</span>
+                <h3>{f.title}</h3>
+                <p>{f.desc}</p>
+              </div>
+            ))}
           </div>
         </div>
       </section>
@@ -270,18 +249,18 @@ export default function Landing({ onLogin, onSignup, onTerminos, onPrivacidad, p
       <section className="landing-section m27-dentro">
         <div className="landing-container">
           <h2 className="landing-h2">Así se ve por dentro</h2>
-          <p className="landing-section-sub">Grabaciones reales de la app, tal como la vas a usar.</p>
+          <p className="landing-section-sub">Pantallas reales de la app, tal como la vas a usar.</p>
           <div className="m27-dentro-grid">
             {[
-              { src: "ideas.mp4", title: "Guiones con IA en Studio", desc: "Escribe el tema, elige la plataforma y la IA te arma el guion, o pégalo y úsalo como teleprompter." },
-              { src: "hogar.mp4", title: "Tu día, de un vistazo", desc: "Agenda, menú del día y pagos próximos, todo tu hogar en una sola pantalla." },
-              { src: "finanzas-hogar.mp4", title: "Finanzas de tu hogar", desc: "Ingresos, gastos y deudas del hogar, separados del negocio y siempre claros." },
-              { src: "finanzas.mp4", title: "Finanzas de tu negocio", desc: "Lo que entra y sale de tu negocio, tu meta de ventas y tu ganancia real." },
+              { src: "app-negocio-revenue.jpg", title: "Mi negocio este mes", desc: "Ingresos, gastos y ganancia real, comparados con tu meta de ventas." },
+              { src: "app-hogar-finanzas.jpg", title: "Mi mes en el hogar", desc: "Lo que entró, lo que gastaste y lo que te queda disponible." },
+              { src: "app-hogar-tareas.jpg", title: "Tareas del hogar por área", desc: "Bienestar, maternidad y casa, organizados para que no se te escape nada." },
+              { src: "app-studio.jpg", title: "Mi Contenido en Studio", desc: "Tus ideas, guiones y piezas en producción, en un solo tablero." },
             ].map((m) => (
               <div key={m.src} className="m27-dentro-item">
                 <div className="m27-phone">
                   <div className="m27-isla" />
-                  <video src={`${import.meta.env.BASE_URL}videos/mockups/${m.src}#t=0.1`} autoPlay muted loop playsInline preload="auto" />
+                  <div className="m27-captura"><div className="m27-barra"><span>9:41</span><span className="m27-bat" /></div><img src={`${import.meta.env.BASE_URL}landing/real/${m.src}`} alt={m.title} /></div>
                 </div>
                 <h3>{m.title}</h3>
                 <p>{m.desc}</p>
@@ -323,25 +302,19 @@ export default function Landing({ onLogin, onSignup, onTerminos, onPrivacidad, p
       {/* ── HERRAMIENTAS ── */}
       <section className="landing-section m27-herr">
         <div className="landing-container">
-          <h2 className="landing-h2">Herramientas dentro de Mamá CEO</h2>
-          <p className="landing-section-sub">Todo lo que ya trae la app, en el mismo lugar.</p>
-          <div className="m27-herr-grid">
+          <h2 className="landing-h2">Todo lo que trae Mamá CEO</h2>
+          <p className="landing-section-sub">Cada herramienta que ya tiene la app, organizada por área.</p>
+          <div className="m27-grupos">
             {[
-              { t: "Studio con IA", d: "Guiones, hooks, ideas, lead magnets y lanzamientos.", p: "CEO" },
-              { t: "Teleprompter", d: "Graba tus guiones sin que se te olviden.", p: "CEO" },
-              { t: "ReelCut", d: "Corta silencios y saca tus mejores reels.", p: "CEO" },
-              { t: "Cotizaciones en PDF", d: "Con tu logo y tu catálogo de servicios.", p: "CEO" },
-              { t: "Temporizador de foco", d: "Pomodoro para trabajar por bloques.", p: "Todos" },
-              { t: "Calendario", d: "Citas y compromisos de toda la familia.", p: "Todos" },
-              { t: "Calculadora y reinversión", d: "Cuánto reinvertir de lo que ganas.", p: "Todos" },
-              { t: "Recordatorio diario", d: "Tus citas y tareas en el celular.", p: "Todos" },
-              { t: "Vision Board 2027", d: "Tu mapa de sueños del año.", p: "Todos" },
-              { t: "UMP Business Plan", d: "Tu plan de negocio, guiado paso a paso.", p: "Todos" },
-            ].map((h) => (
-              <div key={h.t} className="m27-herr-card">
-                <span className={`m27-herr-plan ${h.p === "CEO" ? "ceo" : ""}`}>{h.p === "CEO" ? "Plan CEO" : "Todos los planes"}</span>
-                <b>{h.t}</b>
-                <p>{h.d}</p>
+              { g: "💰 Finanzas", p: "Todos los planes", items: ["Presupuesto del hogar, pagos fijos y deudas", "Dicta tus gastos por voz y descubre tus gastos hormiga", "Movimientos que llegan solos desde el correo del banco", "Exporta tus movimientos en CSV", "Calculadora y reinversión"] },
+              { g: "💼 Finanzas del negocio", p: "Plan CEO", items: ["Mi Negocio: ingresos, gastos, deudas y presupuesto", "Meta de ventas, reporte semanal y análisis Pareto", "Proyecciones y rentabilidad real de tu negocio", "Cotizaciones con tu logo en PDF"] },
+              { g: "🏠 Hogar y familia", p: "Todos los planes", items: ["Tareas del hogar por área", "Menú semanal con lista de mercado", "Rutinas y actividades de tus hijos", "Calendario y citas familiares", "Recordatorios push de citas y tareas"] },
+              { g: "🎬 Contenido", p: "Plan CEO", items: ["Mi Contenido: planea tus publicaciones", "Studio IA: guiones, hooks, ideas, lead magnets y lanzamientos", "Teleprompter para grabar tus guiones", "ReelCut: corta silencios y saca tus reels"] },
+              { g: "🌿 Tu tiempo y tus metas", p: "Todos los planes", items: ["Descarga mental semanal: Abi organiza tu semana", "Temporizador Pomodoro para trabajar enfocada", "Check-in de bienestar diario", "Vision Board 2027", "UMP Business Plan"] },
+            ].map((x) => (
+              <div key={x.g} className="m27-grupo">
+                <div className="m27-grupo-cab"><b>{x.g}</b><span className={`m27-herr-plan ${x.p === "Plan CEO" ? "ceo" : ""}`}>{x.p}</span></div>
+                <ul>{x.items.map((i) => <li key={i}>{i}</li>)}</ul>
               </div>
             ))}
           </div>
