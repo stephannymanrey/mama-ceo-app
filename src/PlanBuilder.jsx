@@ -887,7 +887,7 @@ export default function PlanBuilder() {
       {showRegisterGate && (
         <RegisterGate
           title="Crea tu cuenta para descargar tu plan"
-          subtitle="Tu plan ya está listo — crea tu cuenta gratis (14 días, sin tarjeta) para descargarlo en PDF y seguir usando Mamá CEO."
+          subtitle="Tu plan ya está listo — crea tu cuenta gratis (7 días, sin tarjeta) para descargarlo en PDF y seguir usando Mamá CEO."
           ctaLabel="Crear cuenta y descargar"
           onClose={() => setShowRegisterGate(false)}
           onSuccess={() => { setHasAccount(true); setShowRegisterGate(false); setTimeout(() => window.print(), 300); }}

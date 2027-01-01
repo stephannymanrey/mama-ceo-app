@@ -69,12 +69,20 @@ export const PLAN_BENEFITS = {
     id: "ceo",
     name: "CEO",
     emoji: "👑",
-    tagline: "Sin límites",
+    tagline: "Todo incluido, sin límites",
+    badge: "MÁS COMPLETO",
     desc: "Para la mamá que quiere saber exactamente hacia dónde va su negocio, sin límites.",
     forYou: "¿Para ti si...? Tu negocio crece y necesitas datos, no suposiciones.",
     features: [
-      "Todo lo del plan Emprendedora",
+      "Todo lo del plan Mamá",
+      "Mi Negocio: ingresos, gastos, deudas y presupuesto",
+      "Meta de ventas, reporte semanal y análisis Pareto",
       "Movimientos, clientas y contenido ilimitados",
+      "Pipeline de clientas con mensajes de seguimiento por IA",
+      "Studio IA: guiones, hooks, ideas, lead magnets y lanzamientos",
+      "Teleprompter para grabar tus guiones",
+      "ReelCut: corta tus videos automáticamente",
+      "Proyecciones y rentabilidad real de tu negocio",
       `${AI_MONTHLY_LIMITS.ceo} generaciones con IA al mes`,
       "Cotizaciones con tu logo en PDF",
       "Soporte en menos de 24 horas",
@@ -85,9 +93,12 @@ export const PLAN_BENEFITS = {
 
 export const PLAN_IDS = ["mama", "emprendedora", "ceo"];
 
+// Planes que se venden hoy (2027): Mamá y CEO. Emprendedora queda solo para
+// quien ya lo tenía; las nuevas clientas eligen entre estos dos.
+export const PUBLIC_PLAN_IDS = ["mama", "ceo"];
+
 /** El siguiente plan a recomendar cuando alguien llega a un límite. */
 export function nextPlanFor(plan) {
   if (plan === "ceo" || plan === "premium") return null;
-  if (plan === "emprendedora") return "ceo";
-  return "emprendedora";
+  return "ceo";
 }

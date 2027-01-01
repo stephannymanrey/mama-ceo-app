@@ -2048,7 +2048,7 @@ export default function SilenceCutter() {
       {showRegisterGate && (
         <RegisterGate
           title="Crea tu cuenta para exportar tu video"
-          subtitle="Cortar y previsualizar es libre — crea tu cuenta gratis (14 días, sin tarjeta) para exportar tu video editado."
+          subtitle="Cortar y previsualizar es libre — crea tu cuenta gratis (7 días, sin tarjeta) para exportar tu video editado."
           ctaLabel="Crear cuenta y exportar"
           onClose={() => setShowRegisterGate(false)}
           onSuccess={() => {

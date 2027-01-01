@@ -2,22 +2,22 @@ import { useState, useEffect, useRef } from "react";
 import Logo from "./Logo";
 import "./Landing.css";
 import { trackEvent } from "./analytics";
-import { PLAN_BENEFITS, PLAN_IDS } from "./data/planBenefits";
+import { PLAN_BENEFITS, PUBLIC_PLAN_IDS } from "./data/planBenefits";
 
 // Beneficios desde la fuente única (src/data/planBenefits.js).
-const PLANS = PLAN_IDS.map((id) => ({
+const PLANS = PUBLIC_PLAN_IDS.map((id) => ({
   id,
   name: PLAN_BENEFITS[id].name,
   emoji: PLAN_BENEFITS[id].emoji,
   tagline: PLAN_BENEFITS[id].tagline,
   features: PLAN_BENEFITS[id].features,
-  highlight: id === "emprendedora",
+  highlight: id === "ceo",
 }));
 
 const FAQS = [
   {
     q: "¿Es solo para mamás con negocio, o también para las que quieren organizar su casa?",
-    a: "Para las dos. Si solo quieres organizar tu hogar — tareas, calendario familiar, presupuesto, bienestar — el plan Mamá es 100% para ti, sin nada de negocio de por medio. Y si además emprendes, los planes Emprendedora y CEO suman todo lo de tu negocio (clientas, finanzas, contenido, cotizaciones) sin que tengas que usar otra app aparte para tu casa.",
+    a: "Para las dos. Si solo quieres organizar tu hogar — tareas, calendario familiar, presupuesto, bienestar — el plan Mamá es 100% para ti, sin nada de negocio de por medio. Y si además emprendes, el plan CEO suma todo lo de tu negocio (clientas, finanzas, contenido, cotizaciones) sin que tengas que usar otra app aparte para tu casa.",
   },
   {
     q: "¿Cómo elijo mi plan?",
@@ -413,7 +413,7 @@ export default function Landing({ onLogin, onSignup, onTerminos, onPrivacidad, p
               Mensual
             </button>
             <button className={`ltoggle-btn${isYearly ? " active" : ""}`} onClick={() => setIsYearly(true)}>
-              Anual <span className="ltoggle-save">2 meses gratis</span>
+              Anual <span className="ltoggle-save">Ahorra hasta 26%</span>
             </button>
           </div>
 
@@ -428,7 +428,7 @@ export default function Landing({ onLogin, onSignup, onTerminos, onPrivacidad, p
               const link       = isYearly ? hotmartLinksYear[plan.id] : hotmartLinks[plan.id];
               return (
                 <div key={plan.id} className={`landing-plan-card${plan.highlight ? " landing-plan-featured" : ""}`}>
-                  {plan.highlight && <div className="landing-plan-badge">⭐ Más popular</div>}
+                  {plan.highlight && <div className="landing-plan-badge">⭐ Más completo</div>}
                   <div className="landing-plan-header">
                     <span className="landing-plan-emoji">{plan.emoji}</span>
                     <h3 className="landing-plan-name">{plan.name}</h3>

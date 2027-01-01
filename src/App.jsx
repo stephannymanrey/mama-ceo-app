@@ -7,7 +7,7 @@ import Studio from "./Studio";
 import Landing from "./Landing";
 import ThankYou from "./ThankYou";
 import { useServerAccess, planFromAccess, msLeft } from "./lib/access";
-import { PLAN_BENEFITS, PLAN_IDS, nextPlanFor } from "./data/planBenefits";
+import { PLAN_BENEFITS, PUBLIC_PLAN_IDS, nextPlanFor } from "./data/planBenefits";
 import TrialBanner from "./access/TrialBanner";
 import AccessLock from "./access/AccessLock";
 import "./access/access.css";
@@ -40,7 +40,7 @@ const STORAGE_KEY = "mama-ceo-app-state-v4";
 const PLAN_PRICES = {
   mama:         { cop: "$19.900", usd: "~$5.5",  copYear: "$199.000", usdYear: "$55"  },
   emprendedora: { cop: "$39.900", usd: "~$11",   copYear: "$399.000", usdYear: "$110" },
-  ceo:          { cop: "$64.900", usd: "~$18",   copYear: "$649.000", usdYear: "$180" }
+  ceo:          { cop: "$44.900", usd: "~$13",   copYear: "$399.000", usdYear: "$115" }
 };
 
 const POMODORO_MESSAGES = [
@@ -3338,8 +3338,8 @@ export default function App() {
                   <div style={{display:"grid",gap:"8px"}}>
                     {[
                       { mode: "mama",         icon: "🌸", label: "Solo organizarme", plan: "mama",         planLabel: "Plan Mamá" },
-                      { mode: "emprendedora", icon: "💼", label: "Solo mi negocio",  plan: "emprendedora", planLabel: "Plan Emprendedora" },
-                      { mode: "ambas",        icon: "✨", label: "Hogar y negocio",  plan: "emprendedora", planLabel: "Plan Emprendedora" },
+                      { mode: "emprendedora", icon: "💼", label: "Solo mi negocio",  plan: "emprendedora", planLabel: "Plan CEO" },
+                      { mode: "ambas",        icon: "✨", label: "Hogar y negocio",  plan: "emprendedora", planLabel: "Plan CEO" },
                     ].map(({ mode, icon, label, plan, planLabel }) => {
                       const needsUpgrade = !planMeetsMinimum(effectivePlan, plan);
                       return (
@@ -8602,7 +8602,7 @@ export default function App() {
   function renderPricing() {
     const isYearly = pricingCycle === "yearly";
     // Beneficios desde la fuente única (src/data/planBenefits.js).
-    const plans = PLAN_IDS.map((id) => {
+    const plans = PUBLIC_PLAN_IDS.map((id) => {
       const b = PLAN_BENEFITS[id];
       return {
         id, name: `${b.emoji} ${id === "ceo" ? "Mamá CEO" : b.name}`, price: PLAN_PRICES[id].cop,
@@ -8621,12 +8621,12 @@ export default function App() {
           <div style={{display:"inline-flex",background:"var(--surface,#f5f5f5)",borderRadius:"40px",padding:"4px",gap:"4px"}}>
             <button onClick={()=>setPricingCycle("monthly")} style={{padding:"10px 28px",borderRadius:"40px",border:"none",fontWeight:600,fontSize:"14px",cursor:"pointer",background:!isYearly?"#fff":"transparent",color:!isYearly?"var(--pink)":"var(--muted)",boxShadow:!isYearly?"0 2px 8px rgba(0,0,0,0.10)":"none",transition:"all 0.2s"}}>Mensual</button>
             <button onClick={()=>setPricingCycle("yearly")} style={{padding:"10px 28px",borderRadius:"40px",border:"none",fontWeight:600,fontSize:"14px",cursor:"pointer",background:isYearly?"#fff":"transparent",color:isYearly?"var(--pink)":"var(--muted)",boxShadow:isYearly?"0 2px 8px rgba(0,0,0,0.10)":"none",transition:"all 0.2s",display:"flex",alignItems:"center",gap:"8px"}}>
-              Anual <span style={{background:"var(--pink)",color:"#fff",fontSize:"11px",fontWeight:700,padding:"2px 8px",borderRadius:"20px"}}>2 meses gratis</span>
+              Anual <span style={{background:"var(--pink)",color:"#fff",fontSize:"11px",fontWeight:700,padding:"2px 8px",borderRadius:"20px"}}>Ahorra hasta 26%</span>
             </button>
           </div>
         </div>
 
-        <div className="pricing-plan-grid" style={{display:"grid",gridTemplateColumns:window.innerWidth<700?"1fr":"repeat(3,1fr)",gap:"16px",maxWidth:"960px",margin:"0 auto"}}>
+        <div className="pricing-plan-grid" style={{display:"grid",gridTemplateColumns:window.innerWidth<700?"1fr":`repeat(${plans.length},1fr)`,gap:"16px",maxWidth:plans.length===2?"720px":"960px",margin:"0 auto"}}>
           {plans.map((plan) => {
             const isCurrent = effectivePlan===plan.id||(plan.id==="ceo"&&effectivePlan==="premium")||(plan.id==="mama"&&userMode==="mama"&&effectivePlan==="emprendedora");
             return (
